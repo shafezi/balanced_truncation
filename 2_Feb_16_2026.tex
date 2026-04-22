@@ -1,0 +1,1048 @@
+\documentclass[11pt,fleqn]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{mathtools}
+\usepackage{amssymb,amsfonts} 
+
+\usepackage{bm}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{xcolor}
+\usepackage{caption}
+
+\setlength{\parindent}{0pt}
+
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ip}[2]{\left\langle #1,#2\right\rangle}
+\newcommand{\tr}{\operatorname{Tr}}
+\newcommand{\normF}[1]{\left\|#1\right\|_{F}}
+
+
+\definecolor{TermFit}{RGB}{0,102,204}   % blue 
+\definecolor{TermPLin}{RGB}{204,0,0}    % red
+\definecolor{TermPQuad}{RGB}{255,128,0} % orange
+\definecolor{TermQLin}{RGB}{0,153,0}    % green
+\definecolor{TermQQuad}{RGB}{153,0,153} % purple
+
+\newcommand{\fFit}{\textcolor{TermFit}{f_{\mathrm{fit}}}}
+\newcommand{\fPLin}{\textcolor{TermPLin}{f_{P,\mathrm{lin}}}}
+\newcommand{\fPQuad}{\textcolor{TermPQuad}{f_{P,\mathrm{quad}}}}
+\newcommand{\fQLin}{\textcolor{TermQLin}{f_{Q,\mathrm{lin}}}}
+\newcommand{\fQQuad}{\textcolor{TermQQuad}{f_{Q,\mathrm{quad}}}}
+
+
+
+\title{Augmented Lagrangian Formulation for Low-Rank Gramian Factors}
+\author{Shayesteh Hafezi}
+\date{}
+
+\begin{document}
+\maketitle
+
+In this formulation, we enforce the Lyapunov constraints using penalty terms only,
+and we do not introduce dual (multiplier) variables. 
+Let $\rho_P,\rho_Q>0$ be penalty weights. The penalty objective now is
+\begin{equation}\label{eq:penalty_unscaled}
+\begin{aligned}
+\mathcal{J}_{\rho_P,\rho_Q}(U,W,R,S)
+&:= \big\|UW^\top - R(R^\top S)S^\top\big\|_F^2 \\
+&\quad + \frac{\rho_P}{2}\normF{\mathcal{R}_P(R)}^2
+      + \frac{\rho_Q}{2}\normF{\mathcal{R}_Q(S)}^2,
+\end{aligned}
+\end{equation}
+where the Lyapunov residuals are
+\[
+\mathcal{R}_P(R) := A(RR^\top) + (RR^\top)A^\top + BB^\top,\qquad
+\mathcal{R}_Q(S) := A^\top(SS^\top) + (SS^\top)A + C^\top C.
+\]
+
+
+\begin{algorithm}[t]
+\caption{Quadratic penalty method for low-rank Gramian factors with a low-rank fit term}
+\label{alg:penalty_lowrank_fit_gd_singleloop}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} $A\in\R^{n\times n}$ (Hurwitz), $B\in\R^{n\times m}$, $C\in\R^{p\times n}$.
+Choose ranks $r,k_c,k_o\ll n$.
+Choose initial penalties $\rho_P,\rho_Q>0$.
+Choose total iterations $K$.
+Choose step sizes $\alpha_U,\alpha_W,\alpha_R,\alpha_S>0$.
+Choose penalty update interval $M\in\mathbb{N}$ and growth factor $\gamma>1$.
+Tolerances $\varepsilon_P,\varepsilon_Q>0$.
+
+\STATE \textbf{Initialize:}
+$R\in\R^{n\times k_c}$, $S\in\R^{n\times k_o}$, $U,W\in\R^{n\times r}$.
+
+\STATE \textbf{Define residuals:}
+$\mathcal{R}_P(R)=A(RR^\top)+(RR^\top)A^\top+BB^\top$,
+$\mathcal{R}_Q(S)=A^\top(SS^\top)+(SS^\top)A+C^\top C$.
+
+\FOR{$k=0,1,\dots,K-1$}
+
+  \STATE \textbf{Compute residuals:}
+  \[
+  \mathcal{R}_P \leftarrow A(RR^\top)+(RR^\top)A^\top+BB^\top,\qquad
+  \mathcal{R}_Q \leftarrow A^\top(SS^\top)+(SS^\top)A+C^\top C.
+  \]
+
+  \STATE \textbf{Compute the total derivatives:}
+  \[
+  \nabla_U \mathcal{J}_{\rho_P,\rho_Q}
+  = 2\,U(W^\top W)\;-\;2\,R(R^\top S)(S^\top W),
+  \]
+  \[
+  \nabla_W \mathcal{J}_{\rho_P,\rho_Q}
+  = 2\,W(U^\top U)\;-\;2\,S(S^\top R)(R^\top U),
+  \]
+  \[
+  \begin{aligned}
+  \nabla_R \mathcal{J}_{\rho_P,\rho_Q}
+  &=
+  -2\,UW^\top SS^\top R \;-2\, SS^\top WU^\top R
+  \;+\; 2\,SS^\top SS^\top RR^\top R
+  \;+\; 2\,RR^\top SS^\top SS^\top R \\
+  &\quad+ 2\rho_P\Big(A^\top \mathcal{R}_P + \mathcal{R}_P A\Big)R,
+  \end{aligned}
+  \]
+  \[
+  \begin{aligned}
+  \nabla_S \mathcal{J}_{\rho_P,\rho_Q}
+  &=
+  -2\,RR^\top U W^\top S \;-2\, WU^\top RR^\top S
+  \;+\; 2\,RR^\top RR^\top SS^\top S
+  \;+\; 2\,SS^\top RR^\top RR^\top S \\
+  &\quad+ 2\rho_Q\Big(A \mathcal{R}_Q + \mathcal{R}_Q A^\top\Big)S.
+  \end{aligned}
+  \]
+
+  \STATE \textbf{Gradient updates of variables:}
+  \[
+    U \leftarrow U - \alpha_U\,\nabla_U \mathcal{J}_{\rho_P,\rho_Q},\qquad
+    W \leftarrow W - \alpha_W\,\nabla_W \mathcal{J}_{\rho_P,\rho_Q},
+  \]
+  \[
+    R \leftarrow R - \alpha_R\,\nabla_R \mathcal{J}_{\rho_P,\rho_Q},\qquad
+    S \leftarrow S - \alpha_S\,\nabla_S \mathcal{J}_{\rho_P,\rho_Q}.
+  \]
+
+  \STATE \textbf{Penalty update (every $M$ iterations):}
+  \IF{$(k+1) \% M = 0$}
+    \STATE $\rho_P \leftarrow \gamma\rho_P,\qquad \rho_Q \leftarrow \gamma\rho_Q.$
+  \ENDIF
+
+  \STATE \textbf{Stopping check:} stop if
+  $\normF{\mathcal{R}_P}\le\varepsilon_P$ and
+  $\normF{\mathcal{R}_Q}\le\varepsilon_Q$.
+
+\ENDFOR
+
+\STATE \textbf{Output:} low-rank factors $R\in\R^{n\times k_c}$ and $S\in\R^{n\times k_o}$ and $U,W$.
+\end{algorithmic}
+\end{algorithm}
+
+
+
+\clearpage
+
+\section{Dimensions and cost model}
+\(
+A\in\mathbb{R}^{n\times n},\quad
+B\in\mathbb{R}^{n\times m},\quad
+C\in\mathbb{R}^{p\times n},\quad
+R\in\mathbb{R}^{n\times k_c},\quad
+S\in\mathbb{R}^{n\times k_o},\quad
+U,W\in\mathbb{R}^{n\times r}.
+\)
+\(
+(a\times b)(b\times c)\ \Rightarrow\ \mathcal{O}(abc).
+\)
+
+\section{Derivative w.r.t. \(U\)}
+\(
+\nabla_U \mathcal{J}_{\rho_P,\rho_Q}
+= 2\,UW^\top W\;-\;2\,RR^\top SS^\top W.
+\)
+
+\subsection{Term 1: \(UW^\top W = U(W^\top W)\)}
+
+\begin{itemize}
+\item
+\(
+W^\top W:\ (r\times n)(n\times r)\to(r\times r),\quad \mathcal{O}(nr^2)
+\)
+\item
+\(
+U(W^\top W):\ (n\times r)(r\times r)\to(n\times r),\quad \mathcal{O}(nr^2)
+\)
+\end{itemize}
+\(
+\mathcal{O}\big(U(W^\top W)\big)=\mathcal{O}(nr^2)+\mathcal{O}(nr^2)=\mathcal{O}(nr^2).
+\)
+
+\subsection{Term 2: \(RR^\top SS^\top W = R\big((R^\top S)(S^\top W)\big)\)}
+
+\begin{itemize}
+\item
+\(
+R^\top S:\ (k_c\times n)(n\times k_o)\to(k_c\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\item
+\(
+S^\top W:\ (k_o\times n)(n\times r)\to(k_o\times r),\quad \mathcal{O}(nk_or)
+\)
+\item
+\(
+(R^\top S)(S^\top W):\ (k_c\times k_o)(k_o\times r)\to(k_c\times r),\quad \mathcal{O}(k_ck_or)
+\)
+\item
+\(
+R\big((R^\top S)(S^\top W)\big):\ (n\times k_c)(k_c\times r)\to(n\times r),\quad \mathcal{O}(nk_cr)
+\)
+\end{itemize}
+\(
+\mathcal{O}\big(R(R^\top S)(S^\top W)\big)
+=\mathcal{O}(nk_ck_o)+\mathcal{O}(nk_or)+\mathcal{O}(k_ck_or)+\mathcal{O}(nk_cr)
+=\mathcal{O}(nk_ck_o+nk_or+k_ck_or+nk_cr).
+\)
+
+\subsection{Overall: \(\mathcal{O}(\nabla_U)\)}
+\(
+\mathcal{O}(\nabla_U)
+=\mathcal{O}\big(U(W^\top W)\big)+\mathcal{O}\big(R(R^\top S)(S^\top W)\big)
+\)
+\(
+\mathcal{O}(\nabla_U)
+=\mathcal{O}(nr^2)+\mathcal{O}(nk_ck_o+nk_or+k_ck_or+nk_cr)
+\)
+\(
+\mathcal{O}(\nabla_U)
+=\mathcal{O}(nr^2+nk_ck_o+nk_or+k_ck_or+nk_cr).
+\)
+
+% =========================
+\section{Derivative w.r.t. \(W\)}
+\(
+\nabla_W \mathcal{J}_{\rho_P,\rho_Q}
+= 2\,WU^\top U\;-\;2\,SS^\top RR^\top U.
+\)
+
+\subsection{Term 1: \(WU^\top U= W(U^\top U)\)}
+
+\begin{itemize}
+\item
+\(
+U^\top U:\ (r\times n)(n\times r)\to(r\times r),\quad \mathcal{O}(nr^2)
+\)
+\item
+\(
+W(U^\top U):\ (n\times r)(r\times r)\to(n\times r),\quad \mathcal{O}(nr^2)
+\)
+\end{itemize}
+\(
+\mathcal{O}\big(W(U^\top U)\big)=\mathcal{O}(nr^2)+\mathcal{O}(nr^2)=\mathcal{O}(nr^2).
+\)
+
+\subsection{Term 2: \(SS^\top RR^\top U = S\big((S^\top R)(R^\top U)\big)\)}
+
+\begin{itemize}
+\item
+\(
+S^\top R:\ (k_o\times n)(n\times k_c)\to(k_o\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\item
+\(
+R^\top U:\ (k_c\times n)(n\times r)\to(k_c\times r),\quad \mathcal{O}(nk_cr)
+\)
+\item
+\(
+(S^\top R)(R^\top U):\ (k_o\times k_c)(k_c\times r)\to(k_o\times r),\quad \mathcal{O}(k_ok_cr)
+\)
+\item
+\(
+S\big((S^\top R)(R^\top U)\big):\ (n\times k_o)(k_o\times r)\to(n\times r),\quad \mathcal{O}(nk_or)
+\)
+\end{itemize}
+\(
+\mathcal{O}\big(S(S^\top R)(R^\top U)\big)
+=\mathcal{O}(nk_ok_c)+\mathcal{O}(nk_cr)+\mathcal{O}(k_ok_cr)+\mathcal{O}(nk_or)
+=\mathcal{O}(nk_ok_c+nk_cr+k_ok_cr+nk_or).
+\)
+
+\subsection{Overall: \(\mathcal{O}(\nabla_W)\)}
+\(
+\mathcal{O}(\nabla_W)
+=\mathcal{O}\big(W(U^\top U)\big)+\mathcal{O}\big(S(S^\top R)(R^\top U)\big)
+\)
+\(
+\mathcal{O}(\nabla_W)
+=\mathcal{O}(nr^2)+\mathcal{O}(nk_ok_c+nk_cr+k_ok_cr+nk_or)
+\)
+\(
+\mathcal{O}(\nabla_W)
+=\mathcal{O}(nr^2+nk_ok_c+nk_cr+k_ok_cr+nk_or).
+\)
+
+\section{Derivative w.r.t. \(R\)}
+\(
+\begin{aligned}
+\nabla_R \mathcal{J}_{\rho_P,\rho_Q}
+&=
+-2\,UW^\top SS^\top R \;-2\, SS^\top WU^\top R
+\;+\; 2\,SS^\top SS^\top RR^\top R
+\;+\; 2\,RR^\top SS^\top SS^\top R \\
+&\quad+ 2\rho_P\Big(A^\top \mathcal{R}_P + \mathcal{R}_P A\Big)R,
+\qquad
+\mathcal{R}_P=A(RR^\top)+(RR^\top)A^\top+BB^\top.
+\end{aligned}
+\)
+
+\subsection{Term \(T_1\): \(UW^\top SS^\top R = U\Big(W^\top\big(S(S^\top R)\big)\Big)\)}
+\begin{itemize}
+\item
+\(
+S^\top R:\ (k_o\times n)(n\times k_c)\to(k_o\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\item
+\(
+S(S^\top R):\ (n\times k_o)(k_o\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\item
+\(
+W^\top\big(S(S^\top R)\big):\ (r\times n)(n\times k_c)\to(r\times k_c),\quad \mathcal{O}(nrk_c)
+\)
+\item
+\(
+U\Big(W^\top\big(S(S^\top R)\big)\Big):\ (n\times r)(r\times k_c)\to(n\times k_c),\quad \mathcal{O}(nrk_c)
+\)
+\end{itemize}
+\(
+\mathcal{O}(T_1)
+=\mathcal{O}(nk_ok_c)+\mathcal{O}(nk_ok_c)+\mathcal{O}(nrk_c)+\mathcal{O}(nrk_c)
+=\mathcal{O}(nk_ok_c+nrk_c).
+\)
+
+\subsection{Term \(T_2\): \(SS^\top WU^\top R = S\Big(S^\top\big(W(U^\top R)\big)\Big)\)}
+\begin{itemize}
+\item
+\(
+U^\top R:\ (r\times n)(n\times k_c)\to(r\times k_c),\quad \mathcal{O}(nrk_c)
+\)
+\item
+\(
+W(U^\top R):\ (n\times r)(r\times k_c)\to(n\times k_c),\quad \mathcal{O}(nrk_c)
+\)
+\item
+\(
+S^\top\big(W(U^\top R)\big):\ (k_o\times n)(n\times k_c)\to(k_o\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\item
+\(
+S\Big(S^\top\big(W(U^\top R)\big)\Big):\ (n\times k_o)(k_o\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\end{itemize}
+\(
+\mathcal{O}(T_2)
+=\mathcal{O}(nrk_c)+\mathcal{O}(nrk_c)+\mathcal{O}(nk_ok_c)+\mathcal{O}(nk_ok_c)
+=\mathcal{O}(nrk_c+nk_ok_c).
+\)
+
+\subsection{Term \(T_3\): \(SS^\top SS^\top RR^\top R = S\Big((S^\top S)\Big(S^\top\big(R(R^\top R)\big)\Big)\Big)\)}
+\begin{itemize}
+\item
+\(
+R^\top R:\ (k_c\times n)(n\times k_c)\to(k_c\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+R(R^\top R):\ (n\times k_c)(k_c\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+S^\top\big(R(R^\top R)\big):\ (k_o\times n)(n\times k_c)\to(k_o\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\item
+\(
+S^\top S:\ (k_o\times n)(n\times k_o)\to(k_o\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+(S^\top S)\Big(S^\top\big(R(R^\top R)\big)\Big):\ (k_o\times k_o)(k_o\times k_c)\to(k_o\times k_c),\quad \mathcal{O}(k_o^2k_c)
+\)
+\item
+\(
+S\Big((S^\top S)\Big(S^\top\big(R(R^\top R)\big)\Big)\Big):\ (n\times k_o)(k_o\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\end{itemize}
+\(
+\mathcal{O}(T_3)
+=\mathcal{O}(nk_c^2)+\mathcal{O}(nk_c^2)+\mathcal{O}(nk_ok_c)+\mathcal{O}(nk_o^2)+\mathcal{O}(k_o^2k_c)+\mathcal{O}(nk_ok_c)
+=\mathcal{O}(nk_c^2+nk_ok_c+nk_o^2+k_o^2k_c).
+\)
+
+\subsection{Term \(T_4\): \(RR^\top SS^\top SS^\top R = R\Big(R^\top\Big(S\Big((S^\top S)(S^\top R)\Big)\Big)\Big)\)}
+\begin{itemize}
+\item
+\(
+S^\top R:\ (k_o\times n)(n\times k_c)\to(k_o\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\item
+\(
+S^\top S:\ (k_o\times n)(n\times k_o)\to(k_o\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+(S^\top S)(S^\top R):\ (k_o\times k_o)(k_o\times k_c)\to(k_o\times k_c),\quad \mathcal{O}(k_o^2k_c)
+\)
+\item
+\(
+S\Big((S^\top S)(S^\top R)\Big):\ (n\times k_o)(k_o\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_ok_c)
+\)
+\item
+\(
+R^\top\Big(S\Big((S^\top S)(S^\top R)\Big)\Big):\ (k_c\times n)(n\times k_c)\to(k_c\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+R\Big(R^\top\Big(S\Big((S^\top S)(S^\top R)\Big)\Big)\Big):\ (n\times k_c)(k_c\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\end{itemize}
+\(
+\mathcal{O}(T_4)
+=\mathcal{O}(nk_ok_c)+\mathcal{O}(nk_o^2)+\mathcal{O}(k_o^2k_c)+\mathcal{O}(nk_ok_c)+\mathcal{O}(nk_c^2)+\mathcal{O}(nk_c^2)
+=\mathcal{O}(nk_ok_c+nk_o^2+k_o^2k_c+nk_c^2).
+\)
+
+\subsection{Term \(T_5\): \((A^\top\mathcal{R}_P+\mathcal{R}_P A)R\)}
+
+\subsubsection{Term \(T_5\text{(a)}\): \(\mathcal{R}_P\in\mathbb{R}^{n\times n}\) formed explicitly}
+\(
+(A^\top\mathcal{R}_P+\mathcal{R}_P A)R
+=A^\top(\mathcal{R}_P R)+\mathcal{R}_P(AR)
+\)
+\begin{itemize}
+\item
+\(
+\mathcal{R}_P R:\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\item
+\(
+A^\top(\mathcal{R}_P R):\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\item
+\(
+AR:\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\item
+\(
+\mathcal{R}_P(AR):\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\end{itemize}
+\(
+\mathcal{O}(T_5\text{(a)})
+=\mathcal{O}(n^2k_c)+\mathcal{O}(n^2k_c)+\mathcal{O}(n^2k_c)+\mathcal{O}(n^2k_c)
+=\mathcal{O}(n^2k_c).
+\)
+
+\subsubsection{Term \(T_5\text{(b)}\): \(\mathcal{R}_P\in\mathbb{R}^{n\times n}\) not formed}
+\(
+(A^\top\mathcal{R}_P+\mathcal{R}_P A)R
+=A^\top\Big(\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)R\Big)
++\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)(AR)
+\)
+
+\(
+\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)R
+=A\big(R(R^\top R)\big)+R\big(R^\top(A^\top R)\big)+B(B^\top R)
+\)
+\begin{itemize}
+\item
+\(
+R^\top R:\ (k_c\times n)(n\times k_c)\to(k_c\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+R(R^\top R):\ (n\times k_c)(k_c\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+A\big(R(R^\top R)\big):\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\item
+\(
+A^\top R:\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\item
+\(
+R^\top(A^\top R):\ (k_c\times n)(n\times k_c)\to(k_c\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+R\big(R^\top(A^\top R)\big):\ (n\times k_c)(k_c\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+B^\top R:\ (m\times n)(n\times k_c)\to(m\times k_c),\quad \mathcal{O}(nmk_c)
+\)
+\item
+\(
+B(B^\top R):\ (n\times m)(m\times k_c)\to(n\times k_c),\quad \mathcal{O}(nmk_c)
+\)
+\end{itemize}
+\(
+\mathcal{O}\Big(\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)R\Big)
+=\mathcal{O}(n^2k_c)+\mathcal{O}(nmk_c)+\mathcal{O}(nk_c^2).
+\)
+
+\(
+A^\top\Big(\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)R\Big):
+\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+
+\(
+\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)(AR)
+=A\big(R(R^\top(AR))\big)+R\big(R^\top(A^\top(AR))\big)+B\big(B^\top(AR)\big)
+\)
+\begin{itemize}
+\item
+\(
+AR:\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\item
+\(
+R^\top(AR):\ (k_c\times n)(n\times k_c)\to(k_c\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+R\big(R^\top(AR)\big):\ (n\times k_c)(k_c\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+A\big(R(R^\top(AR))\big):\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\item
+\(
+A^\top(AR):\ (n\times n)(n\times k_c)\to(n\times k_c),\quad \mathcal{O}(n^2k_c)
+\)
+\item
+\(
+R^\top\big(A^\top(AR)\big):\ (k_c\times n)(n\times k_c)\to(k_c\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+R\big(R^\top(A^\top(AR))\big):\ (n\times k_c)(k_c\times k_c)\to(n\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+B^\top(AR):\ (m\times n)(n\times k_c)\to(m\times k_c),\quad \mathcal{O}(nmk_c)
+\)
+\item
+\(
+B\big(B^\top(AR)\big):\ (n\times m)(m\times k_c)\to(n\times k_c),\quad \mathcal{O}(nmk_c)
+\)
+\end{itemize}
+\(
+\mathcal{O}\Big(\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)(AR)\Big)
+=\mathcal{O}(n^2k_c)+\mathcal{O}(nmk_c)+\mathcal{O}(nk_c^2).
+\)
+
+\(
+\mathcal{O}(T_5\text{(b)})
+=\mathcal{O}(n^2k_c)+\mathcal{O}(nmk_c)+\mathcal{O}(nk_c^2).
+\)
+
+\subsection{Overall: \(\mathcal{O}(\nabla_R)\) with \(T_5\text{(a)}\)}
+\(
+\mathcal{O}(\nabla_R)
+=\mathcal{O}(T_1)+\mathcal{O}(T_2)+\mathcal{O}(T_3)+\mathcal{O}(T_4)+\mathcal{O}(T_5\text{(a)})
+\)
+\(
+\mathcal{O}(\nabla_R)
+=\mathcal{O}(nk_ok_c+nrk_c)
++\mathcal{O}(nrk_c+nk_ok_c)
++\mathcal{O}(nk_c^2+nk_ok_c+nk_o^2+k_o^2k_c)
++\mathcal{O}(nk_ok_c+nk_o^2+k_o^2k_c+nk_c^2)
++\mathcal{O}(n^2k_c)
+\)
+\(
+\mathcal{O}(\nabla_R)
+=\mathcal{O}\Big(
+n^2k_c
++nrk_c
++nk_ok_c
++nk_c^2
++nk_o^2
++k_o^2k_c
+\Big).
+\)
+
+\subsection{Overall: \(\mathcal{O}(\nabla_R)\) with \(T_5\text{(b)}\)}
+\(
+\mathcal{O}(\nabla_R)
+=\mathcal{O}(T_1)+\mathcal{O}(T_2)+\mathcal{O}(T_3)+\mathcal{O}(T_4)+\mathcal{O}(T_5\text{(b)})
+\)
+\(
+\mathcal{O}(\nabla_R)
+=\mathcal{O}(nk_ok_c+nrk_c)
++\mathcal{O}(nrk_c+nk_ok_c)
++\mathcal{O}(nk_c^2+nk_ok_c+nk_o^2+k_o^2k_c)
++\mathcal{O}(nk_ok_c+nk_o^2+k_o^2k_c+nk_c^2)
++\mathcal{O}(n^2k_c+nmk_c+nk_c^2)
+\)
+\(
+\mathcal{O}(\nabla_R)
+=\mathcal{O}\Big(
+n^2k_c
++nmk_c
++nrk_c
++nk_ok_c
++nk_c^2
++nk_o^2
++k_o^2k_c
+\Big).
+\)
+
+
+
+\section{Derivative w.r.t. \(S\)}
+\(
+\begin{aligned}
+\nabla_S \mathcal{J}_{\rho_P,\rho_Q}
+&=
+-2\,RR^\top U W^\top S \;-2\, WU^\top RR^\top S
+\;+\; 2\,RR^\top RR^\top SS^\top S
+\;+\; 2\,SS^\top RR^\top RR^\top S \\
+&\quad+ 2\rho_Q\Big(A \mathcal{R}_Q + \mathcal{R}_Q A^\top\Big)S,
+\qquad
+\mathcal{R}_Q=A^\top(SS^\top)+(SS^\top)A+C^\top C.
+\end{aligned}
+\)
+
+\subsection{Term \(U_1\): \(RR^\top U W^\top S = R\Big(R^\top\big(U(W^\top S)\big)\Big)\)}
+
+\begin{itemize}
+\item
+\(
+W^\top S:\ (r\times n)(n\times k_o)\to(r\times k_o),\quad \mathcal{O}(nrk_o)
+\)
+\item
+\(
+U(W^\top S):\ (n\times r)(r\times k_o)\to(n\times k_o),\quad \mathcal{O}(nrk_o)
+\)
+\item
+\(
+R^\top\big(U(W^\top S)\big):\ (k_c\times n)(n\times k_o)\to(k_c\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\item
+\(
+R\Big(R^\top\big(U(W^\top S)\big)\Big):\ (n\times k_c)(k_c\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\end{itemize}
+\(
+\mathcal{O}(U_1)
+=\mathcal{O}(nrk_o)+\mathcal{O}(nrk_o)+\mathcal{O}(nk_ck_o)+\mathcal{O}(nk_ck_o)
+=\mathcal{O}(nrk_o+nk_ck_o).
+\)
+
+\subsection{Term \(U_2\): \(WU^\top RR^\top S = W\Big(U^\top\big(R(R^\top S)\big)\Big)\)}
+
+\begin{itemize}
+\item
+\(
+R^\top S:\ (k_c\times n)(n\times k_o)\to(k_c\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\item
+\(
+R(R^\top S):\ (n\times k_c)(k_c\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\item
+\(
+U^\top\big(R(R^\top S)\big):\ (r\times n)(n\times k_o)\to(r\times k_o),\quad \mathcal{O}(nrk_o)
+\)
+\item
+\(
+W\Big(U^\top\big(R(R^\top S)\big)\Big):\ (n\times r)(r\times k_o)\to(n\times k_o),\quad \mathcal{O}(nrk_o)
+\)
+\end{itemize}
+\(
+\mathcal{O}(U_2)
+=\mathcal{O}(nk_ck_o)+\mathcal{O}(nk_ck_o)+\mathcal{O}(nrk_o)+\mathcal{O}(nrk_o)
+=\mathcal{O}(nk_ck_o+nrk_o).
+\)
+
+\subsection{Term \(U_3\): \(RR^\top RR^\top SS^\top S = R\Big((R^\top R)\Big(R^\top\big(S(S^\top S)\big)\Big)\Big)\)}
+
+\begin{itemize}
+\item
+\(
+S^\top S:\ (k_o\times n)(n\times k_o)\to(k_o\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+S(S^\top S):\ (n\times k_o)(k_o\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+R^\top\big(S(S^\top S)\big):\ (k_c\times n)(n\times k_o)\to(k_c\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\item
+\(
+R^\top R:\ (k_c\times n)(n\times k_c)\to(k_c\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+(R^\top R)\Big(R^\top\big(S(S^\top S)\big)\Big):\ (k_c\times k_c)(k_c\times k_o)\to(k_c\times k_o),\quad \mathcal{O}(k_c^2k_o)
+\)
+\item
+\(
+R\Big((R^\top R)\Big(R^\top\big(S(S^\top S)\big)\Big)\Big):\ (n\times k_c)(k_c\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\end{itemize}
+\(
+\mathcal{O}(U_3)
+=\mathcal{O}(nk_o^2)+\mathcal{O}(nk_o^2)+\mathcal{O}(nk_ck_o)+\mathcal{O}(nk_c^2)+\mathcal{O}(k_c^2k_o)+\mathcal{O}(nk_ck_o)
+=\mathcal{O}(nk_o^2+nk_c^2+nk_ck_o+k_c^2k_o).
+\)
+
+\subsection{Term \(U_4\): \(SS^\top RR^\top RR^\top S = S\Big(S^\top\Big(R\Big((R^\top R)(R^\top S)\Big)\Big)\Big)\)}
+
+\begin{itemize}
+\item
+\(
+R^\top S:\ (k_c\times n)(n\times k_o)\to(k_c\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\item
+\(
+R^\top R:\ (k_c\times n)(n\times k_c)\to(k_c\times k_c),\quad \mathcal{O}(nk_c^2)
+\)
+\item
+\(
+(R^\top R)(R^\top S):\ (k_c\times k_c)(k_c\times k_o)\to(k_c\times k_o),\quad \mathcal{O}(k_c^2k_o)
+\)
+\item
+\(
+R\Big((R^\top R)(R^\top S)\Big):\ (n\times k_c)(k_c\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_ck_o)
+\)
+\item
+\(
+S^\top\Big(R\Big((R^\top R)(R^\top S)\Big)\Big):\ (k_o\times n)(n\times k_o)\to(k_o\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+S\Big(S^\top\Big(R\Big((R^\top R)(R^\top S)\Big)\Big)\Big):\ (n\times k_o)(k_o\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\end{itemize}
+\(
+\mathcal{O}(U_4)
+=\mathcal{O}(nk_ck_o)+\mathcal{O}(nk_c^2)+\mathcal{O}(k_c^2k_o)+\mathcal{O}(nk_ck_o)+\mathcal{O}(nk_o^2)+\mathcal{O}(nk_o^2)
+=\mathcal{O}(nk_c^2+nk_ck_o+k_c^2k_o+nk_o^2).
+\)
+\subsection{Term \(U_5\) : \((A\mathcal{R}_Q+\mathcal{R}_Q A^\top)S \)}
+
+\subsubsection{Term \(U_5\text{(a)}\): \(\mathcal{R}_Q\in\mathbb{R}^{n\times n}\) formed explicitly}
+\((A\mathcal{R}_Q+\mathcal{R}_Q A^\top)S = A(\mathcal{R}_Q S)+\mathcal{R}_Q(A^\top S)\)
+\begin{itemize}
+\item
+\(
+\mathcal{R}_Q S:\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\item
+\(
+A(\mathcal{R}_Q S):\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\item
+\(
+A^\top S:\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\item
+\(
+\mathcal{R}_Q(A^\top S):\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\end{itemize}
+\(
+\mathcal{O}(U_5\text{(a)})
+=\mathcal{O}(n^2k_o)+\mathcal{O}(n^2k_o)+\mathcal{O}(n^2k_o)+\mathcal{O}(n^2k_o)
+=\mathcal{O}(n^2k_o).
+\)
+
+\subsubsection{Term \(U_5\text{(b)}\): \(\mathcal{R}_Q\in\mathbb{R}^{n\times n}\) not formed}
+\(
+(A\mathcal{R}_Q+\mathcal{R}_Q A^\top)S = A\Big(\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)S\Big)
++\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)(A^\top S)
+\)
+
+\(
+\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)S
+=A^\top\big(S(S^\top S)\big)+S\big(S^\top(AS)\big)+C^\top(CS)
+\)
+\begin{itemize}
+\item
+\(
+S^\top S:\ (k_o\times n)(n\times k_o)\to(k_o\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+S(S^\top S):\ (n\times k_o)(k_o\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+A^\top\big(S(S^\top S)\big):\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\item
+\(
+AS:\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\item
+\(
+S^\top(AS):\ (k_o\times n)(n\times k_o)\to(k_o\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+S\big(S^\top(AS)\big):\ (n\times k_o)(k_o\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+CS:\ (p\times n)(n\times k_o)\to(p\times k_o),\quad \mathcal{O}(npk_o)
+\)
+\item
+\(
+C^\top(CS):\ (n\times p)(p\times k_o)\to(n\times k_o),\quad \mathcal{O}(npk_o)
+\)
+\end{itemize}
+\(
+\mathcal{O}\Big(\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)S\Big)
+=\mathcal{O}(n^2k_o)+\mathcal{O}(nk_o^2)+\mathcal{O}(npk_o).
+\)
+
+\(
+A\Big(\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)S\Big):
+\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+
+\(
+\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)(A^\top S)
+=A^\top\big(S(S^\top(A^\top S))\big)+S\big(S^\top(A(A^\top S))\big)+C^\top(C(A^\top S))
+\)
+\begin{itemize}
+\item
+\(
+A^\top S:\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\item
+\(
+S^\top(A^\top S):\ (k_o\times n)(n\times k_o)\to(k_o\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+S\big(S^\top(A^\top S)\big):\ (n\times k_o)(k_o\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+A^\top\Big(S\big(S^\top(A^\top S)\big)\Big):\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\item
+\(
+A(A^\top S):\ (n\times n)(n\times k_o)\to(n\times k_o),\quad \mathcal{O}(n^2k_o)
+\)
+\item
+\(
+S^\top\big(A(A^\top S)\big):\ (k_o\times n)(n\times k_o)\to(k_o\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+S\big(S^\top(A(A^\top S))\big):\ (n\times k_o)(k_o\times k_o)\to(n\times k_o),\quad \mathcal{O}(nk_o^2)
+\)
+\item
+\(
+C(A^\top S):\ (p\times n)(n\times k_o)\to(p\times k_o),\quad \mathcal{O}(npk_o)
+\)
+\item
+\(
+C^\top\big(C(A^\top S)\big):\ (n\times p)(p\times k_o)\to(n\times k_o),\quad \mathcal{O}(npk_o)
+\)
+\end{itemize}
+\(
+\mathcal{O}\Big(\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)(A^\top S)\Big)
+=\mathcal{O}(n^2k_o)+\mathcal{O}(nk_o^2)+\mathcal{O}(npk_o).
+\)
+
+\(
+\mathcal{O}(U_5\text{(b)})
+=\mathcal{O}(n^2k_o)+\mathcal{O}(nk_o^2)+\mathcal{O}(npk_o).
+\)
+
+\subsection{Overall: \(\mathcal{O}(\nabla_S)\) with \(U_5\text{(a)}\)}
+\(
+\mathcal{O}(\nabla_S)
+=\mathcal{O}(U_1)+\mathcal{O}(U_2)+\mathcal{O}(U_3)+\mathcal{O}(U_4)+\mathcal{O}(U_5\text{(a)})
+\)
+\(
+\mathcal{O}(\nabla_S)
+=\mathcal{O}(nrk_o+nk_ck_o)
++\mathcal{O}(nk_ck_o+nrk_o)
++\mathcal{O}(nk_o^2+nk_c^2+nk_ck_o+k_c^2k_o)
++\mathcal{O}(nk_c^2+nk_ck_o+k_c^2k_o+nk_o^2)
++\mathcal{O}(n^2k_o)
+\)
+\(
+\mathcal{O}(\nabla_S)
+=\mathcal{O}\Big(
+n^2k_o
++nrk_o
++nk_ck_o
++nk_o^2
++nk_c^2
++k_c^2k_o
+\Big).
+\)
+
+\subsection{Overall: \(\mathcal{O}(\nabla_S)\) with \(U_5\text{(b)}\)}
+\(
+\mathcal{O}(\nabla_S)
+=\mathcal{O}(U_1)+\mathcal{O}(U_2)+\mathcal{O}(U_3)+\mathcal{O}(U_4)+\mathcal{O}(U_5\text{(b)})
+\)
+\(
+\mathcal{O}(\nabla_S)
+=\mathcal{O}(nrk_o+nk_ck_o)
++\mathcal{O}(nk_ck_o+nrk_o)
++\mathcal{O}(nk_o^2+nk_c^2+nk_ck_o+k_c^2k_o)
++\mathcal{O}(nk_c^2+nk_ck_o+k_c^2k_o+nk_o^2)
++\mathcal{O}(n^2k_o+nk_o^2+npk_o)
+\)
+\(
+\mathcal{O}(\nabla_S)
+=\mathcal{O}\Big(
+n^2k_o
++npk_o
++nrk_o
++nk_ck_o
++nk_o^2
++nk_c^2
++k_c^2k_o
+\Big).
+\)
+
+
+
+
+
+
+\clearpage
+
+\section{Big-\(\mathcal{O}\) notation of the gradients}
+
+\subsection{Gradient w.r.t. \(U\)}
+\[
+\nabla_U \mathcal{J}_{\rho_P,\rho_Q}
+= 2\,U(W^\top W)\;-\;2\,R(R^\top S)(S^\top W)
+\]
+\[
+\mathcal{O}(\nabla_U)
+=\mathcal{O}\Big(
+nr^2
++nk_ck_o
++nk_or
++nk_cr
++k_ck_or
+\Big).
+\]
+
+\subsection{Gradient w.r.t. \(W\)}
+\[
+\nabla_W \mathcal{J}_{\rho_P,\rho_Q}
+= 2\,W(U^\top U)\;-\;2\,S(S^\top R)(R^\top U)
+\]
+\[
+\mathcal{O}(\nabla_W)
+=\mathcal{O}\Big(
+nr^2
++nk_ok_c
++nk_cr
++nk_or
++k_ok_cr
+\Big).
+\]
+
+\subsection{Gradient w.r.t. \(R\)}
+\[
+\begin{aligned}
+\nabla_R \mathcal{J}_{\rho_P,\rho_Q}
+&=
+-2\,UW^\top SS^\top R \;-2\, SS^\top WU^\top R
+\;+\; 2\,SS^\top SS^\top RR^\top R
+\;+\; 2\,RR^\top SS^\top SS^\top R \\
+&\quad+ 2\rho_P\Big(A^\top \mathcal{R}_P + \mathcal{R}_P A\Big)R,
+\qquad
+\mathcal{R}_P=A(RR^\top)+(RR^\top)A^\top+BB^\top.
+\end{aligned}
+\]
+
+\subsubsection{\(T_5\text{(a)}\): \(\mathcal{R}_P\in\mathbb{R}^{n\times n}\) formed explicitly}
+\[
+\mathcal{O}(\nabla_R)
+=\mathcal{O}\Big(
+n^2k_c
++nrk_c
++nk_ok_c
++nk_c^2
++nk_o^2
++k_o^2k_c
+\Big).
+\]
+
+\subsubsection{\(T_5\text{(b)}\): \(\mathcal{R}_P\in\mathbb{R}^{n\times n}\) not formed}
+\[
+\mathcal{O}(\nabla_R)
+=\mathcal{O}\Big(
+n^2k_c
++nmk_c
++nrk_c
++nk_ok_c
++nk_c^2
++nk_o^2
++k_o^2k_c
+\Big).
+\]
+
+\subsection{Gradient w.r.t. \(S\)}
+\[
+\begin{aligned}
+\nabla_S \mathcal{J}_{\rho_P,\rho_Q}
+&=
+-2\,RR^\top U W^\top S \;-2\, WU^\top RR^\top S
+\;+\; 2\,RR^\top RR^\top SS^\top S
+\;+\; 2\,SS^\top RR^\top RR^\top S \\
+&\quad+ 2\rho_Q\Big(A \mathcal{R}_Q + \mathcal{R}_Q A^\top\Big)S,
+\qquad
+\mathcal{R}_Q=A^\top(SS^\top)+(SS^\top)A+C^\top C.
+\end{aligned}
+\]
+
+\subsubsection{\(U_5\text{(a)}\): \(\mathcal{R}_Q\in\mathbb{R}^{n\times n}\) formed explicitly}
+\[
+\mathcal{O}(\nabla_S)
+=\mathcal{O}\Big(
+n^2k_o
++nrk_o
++nk_ck_o
++nk_o^2
++nk_c^2
++k_c^2k_o
+\Big).
+\]
+
+\subsubsection{\(U_5\text{(b)}\): \(\mathcal{R}_Q\in\mathbb{R}^{n\times n}\) not formed}
+\[
+\mathcal{O}(\nabla_S)
+=\mathcal{O}\Big(
+n^2k_o
++npk_o
++nrk_o
++nk_ck_o
++nk_o^2
++nk_c^2
++k_c^2k_o
+\Big).
+\]
+
+
+\end{document}

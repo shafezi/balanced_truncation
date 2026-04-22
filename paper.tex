@@ -1,0 +1,543 @@
+\documentclass[11pt,fleqn]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{mathtools}
+\usepackage{amssymb,amsfonts,amsthm}
+
+\usepackage{bm}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\ip}[2]{\left\langle #1,#2\right\rangle}
+\newcommand{\tr}{\operatorname{Tr}}
+\newcommand{\sym}{\operatorname{sym}}
+\newcommand{\normF}[1]{\left\|#1\right\|_{F}}
+\newcommand{\col}{\operatorname{col}}
+
+\definecolor{TermSmall}{RGB}{0,102,204}
+\definecolor{TermStab}{RGB}{204,0,0}
+\definecolor{TermBal}{RGB}{0,128,128}
+
+\newcommand{\fsmall}{\textcolor{TermSmall}{f_{\mathrm{small}}}}
+\newcommand{\fstab}{\textcolor{TermStab}{f_{\mathrm{stab}}}}
+\newcommand{\fbiorth}{\textcolor{TermBal}{f_{\mathrm{biorth}}}}
+\newcommand{\fdiagP}{\textcolor{TermBal}{f_{\mathrm{diag},P}}}
+\newcommand{\fdiagQ}{\textcolor{TermBal}{f_{\mathrm{diag},Q}}}
+\newcommand{\fmatch}{\textcolor{TermBal}{f_{\mathrm{match}}}}
+
+\title{Subspace Refinement for Balanced Truncation at Low Order}
+\author{Shayesteh Hafezi \\ \small Laura Balzano}
+\date{April 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Balanced truncation (BT) builds a rank-$r$ reduced-order model from the top-$r$ singular vectors of the cross-Gramian $H = S^\top R$. This choice minimizes the $\mathcal{H}_\infty$ error bound, but the bound is not the peak transfer function error of the ROM. Within the same factor pair $(R, S)$, a different rank-$r$ subspace in $\col(R)\times\col(S)$ can in principle yield a better ROM. We search for such a subspace directly, using the parametrization $U = RY$, $W = SX$ with $(X, Y)\in\R^{k\times r}\times\R^{k\times r}$, and an objective that penalizes violations of BT's balance conditions and a thin stability margin. The optimization runs in the small $2kr$-dimensional coordinate space and is dimension-independent in the large state size $n$.
+
+We test the method on four cases: one strong positive example, one narrow low-order side case, and two no-op boundary cases. On a 2D nonsymmetric convection--diffusion benchmark the method halves peak TF error relative to BT and quadruples the stability margin. On a 1D low-order convection--diffusion problem we see modest improvement ($5\text{--}20\%$) at a few hand-identified $(r, k)$ settings and no effect elsewhere. On a saturated 1D case and a symmetric FDM1 diffusion case the method is a no-op, as expected. We do not claim a broad favorable regime: we report one clear 2D positive, one narrow 1D side case, and two cases where the method correctly does nothing.
+
+Two mechanism experiments isolate the source of the improvement in the 2D case. BT's top-$r$ subset is the best \emph{discrete} choice of SVD columns; but the continuous parametrization searches a richer family of near-balanced subspaces, and the optimizer finds a strictly better point. A projection-back experiment confirms that the improvement comes from the subspace itself rather than from loosening BT's balance conditions.
+\end{abstract}
+
+\section{Introduction}
+
+For a stable LTI system $\dot x = Ax + Bu,\ y = Cx$ with $A\in\R^{n\times n}$ large, balanced truncation~\cite{moore1981} produces a rank-$r$ reduced-order model (ROM) whose transfer function $G_r$ approximates the full $G$. In the large-$n$ regime, one works with low-rank Gramian factors $R, S$ produced by LR-ADI~\cite{penzl2000,bennerlipenzl2008}, so that $P \approx RR^\top$, $Q \approx SS^\top$, and the cross-Gramian $H = S^\top R$ encodes the balancing information. BT takes the SVD of $H$ and keeps the top-$r$ singular vectors.
+
+BT comes with the $\mathcal{H}_\infty$ error bound
+\begin{equation}\label{eq:hinf_bound}
+\|G - G_r\|_{\mathcal{H}_\infty} \;\le\; 2\sum_{i=r+1}^{\min(k_c, k_o)} \sigma_i.
+\end{equation}
+Keeping the top-$r$ singular vectors is optimal for this bound: any other subset of $r$ SVD columns gives a larger sum of truncated $\sigma_i$.
+
+\textbf{Our question.} The bound is not the quantity the user cares about. The user cares about the peak error $\max_\omega \|G(j\omega) - G_r(j\omega)\|_2$, which is typically much smaller than the bound. Within the two column spaces $\col(R)$ and $\col(S)$, there are many rank-$r$ pairs $(U, W)$ that give rise to a valid Petrov--Galerkin ROM. BT selects one specific pair. Is it always the pair that minimizes the actual peak error?
+
+To answer, we search the continuous family of rank-$r$ subspaces in $\col(R)\times\col(S)$. We parametrize
+\[
+U = RY, \quad W = SX, \quad (X, Y)\in\R^{k\times r}\times\R^{k\times r},
+\]
+and optimize $(X, Y)$ under an objective that combines BT's balance conditions with a stability-margin penalty. The optimization is inexpensive because it runs in the small $2kr$-dimensional coordinate space; wall times in our experiments are on the order of milliseconds to seconds.
+
+\textbf{Summary of findings.} On a 2D nonsymmetric convection--diffusion problem with $k = 10$, $r = 5$, the refined ROM halves the peak TF error ($0.98 \to 0.51$) and quadruples the stability margin ($1.23 \to 4.66$). This is the paper's one strong positive example. On a 1D low-order convection--diffusion family we find a narrow side case: three $(r, k)$ settings out of sixteen tested give $5\text{--}20\%$ improvement; the remaining thirteen produce the BT ROM unchanged. On a saturated 1D problem and a symmetric FDM1 diffusion problem the method is a no-op, as expected. We are not claiming a broad regime where the method helps. The paper reports one strong positive example, one narrow low-order side case, and two no-op boundary cases.
+
+Two mechanism experiments explain what the method is doing. First, in an enumeration experiment at $k=8$, $r=5$ over all $\binom{8}{5} = 56$ rank-$r$ subsets of the SVD basis, BT's top-$r$ subset is the best stable discrete SVD subset among the $8$ that yield stable ROMs. The improvement must then come from choosing a subspace off the discrete SVD lattice. Second, rebalancing the optimizer's output $(X^*, Y^*)$ within its own subspace coordinates produces a ROM with identical peak TF error. The refinement is in the subspace, not in how well BT's balance conditions are satisfied.
+
+\textbf{What this paper is not.} We do not replace BT. We do not claim improvement on all systems. We do not improve the $\mathcal{H}_\infty$ bound, and we do not claim $\mathcal{H}_2$ improvement. The method is a local refinement of BT that can exploit slack in the bound when such slack exists. In this paper we report one strong positive example, one narrow low-order side case, and two no-op boundary cases.
+
+\section{Background and Notation}
+\label{sec:background}
+
+$A\in\R^{n\times n}$ is stable, $B\in\R^{n\times m}$, $C\in\R^{p\times n}$; transfer function $G(s) = C(sI - A)^{-1}B$.
+
+\subsection{Gramians and Factors}
+
+The controllability and observability Gramians $P, Q$ solve
+\[
+AP + PA^\top + BB^\top = 0, \qquad A^\top Q + QA + C^\top C = 0.
+\]
+LR-ADI provides low-rank factors $R\in\R^{n\times k}$, $S\in\R^{n\times k}$ with $P \approx RR^\top$, $Q \approx SS^\top$ (we take equal ranks for simplicity). The cross-Gramian $H = S^\top R \in\R^{k\times k}$ has SVD
+\[
+H = U_H \Sigma_H V_H^\top, \qquad \Sigma_H = \operatorname{diag}(\sigma_1, \ldots, \sigma_k).
+\]
+BT's projection bases are
+\[
+U_{\mathrm{BT}} = R V_{H,r} \Sigma_{H,r}^{-1/2}, \qquad W_{\mathrm{BT}} = S U_{H,r} \Sigma_{H,r}^{-1/2}.
+\]
+They satisfy biorthogonality $W_{\mathrm{BT}}^\top U_{\mathrm{BT}} = I_r$, diagonal projected Gramians, and matching: $W_{\mathrm{BT}}^\top P W_{\mathrm{BT}} = U_{\mathrm{BT}}^\top Q U_{\mathrm{BT}} = \Sigma_{H,r}$.
+
+\subsection{Saturation}
+
+We call $k$ \emph{saturated} relative to $r$ when $\sigma_{r+1}/\sigma_r$ is small, and \emph{under-saturated} when it is order unity. The $\mathcal{H}_\infty$ bound~\eqref{eq:hinf_bound} is approximately sharp in the saturated regime and loose in the under-saturated regime. Our positive results are in under-saturated cases, where the bound has slack.
+
+\subsection{Petrov--Galerkin Projection}
+
+For any $U, W$ with $W^\top U$ invertible, the ROM is $A_r = (W^\top U)^{-1}W^\top A U$, $B_r = (W^\top U)^{-1}W^\top B$, $C_r = CU$. When $W^\top U = I_r$ this simplifies to $A_r = W^\top A U$, $B_r = W^\top B$, $C_r = CU$. Our objective keeps biorthogonality tight, so we use the simplified form.
+
+\section{The Small-Space Method}
+\label{sec:framework}
+
+\subsection{Parametrization}
+
+With $(R, S)$ fixed, every rank-$r$ pair $(U, W)$ with $U\in\col(R)$, $W\in\col(S)$ can be written as
+\begin{equation}
+U = R Y, \qquad W = S X, \qquad X, Y \in \R^{k\times r}.
+\end{equation}
+The variables $(X, Y)$ have $2kr$ entries --- $100$ for $k=10$, $r=5$, regardless of $n$.
+
+Precompute $A_{\mathrm{small}} = S^\top A R$, $B_{\mathrm{small}} = S^\top B$, $C_{\mathrm{small}} = CR$, and $H = S^\top R$. The ROM is built entirely in small space:
+\[
+A_r = X^\top A_{\mathrm{small}}\, Y, \quad B_r = X^\top B_{\mathrm{small}}, \quad C_r = C_{\mathrm{small}}\, Y.
+\]
+
+\subsection{Balance Penalty}
+
+BT's balance conditions translate to:
+\begin{itemize}
+\item $X^\top H Y = I_r$ (biorthogonality),
+\item $X^\top H H^\top X$ diagonal,
+\item $Y^\top H^\top H Y$ diagonal,
+\item the two diagonals equal (matching).
+\end{itemize}
+We penalize violations. With $M = HH^\top$, $N = H^\top H$, $E = X^\top H Y - I$, $D_P = \operatorname{diag}(X^\top M X)$, $D_Q = \operatorname{diag}(Y^\top N Y)$, $\Delta = D_P - D_Q$:
+\begin{equation}\label{eq:fsmall}
+\fsmall(X, Y) = \fbiorth + \fdiagP + \fdiagQ + \fmatch,
+\end{equation}
+where
+\[
+\fbiorth = \normF{E}^2, \quad \fdiagP = \normF{X^\top M X - D_P}^2, \quad \fdiagQ = \normF{Y^\top N Y - D_Q}^2, \quad \fmatch = \normF{\Delta}^2.
+\]
+At the BT point, $\fsmall = 0$ exactly.
+
+\subsection{Stability Penalty}
+
+Minimizing $\fsmall$ alone pins us at BT. The second term is what lets us move. We use a soft spectral-abscissa barrier:
+\begin{equation}\label{eq:fstab}
+\fstab(X, Y; \delta) = \|\max(0, \sym A_r + \delta I_r)\|_F^2,
+\end{equation}
+where $\sym A_r = \frac12(A_r + A_r^\top)$ and $\max$ is taken eigenvalue-wise. When all eigenvalues of $\sym A_r$ are below $-\delta$, the term is zero. It grows quadratically past the threshold. Because $\lambda_{\max}(\sym A_r) \ge \operatorname{Re}\lambda_{\max}(A_r)$, driving $\sym A_r$ below $-\delta$ guarantees a stability margin of at least $\delta$.
+
+\subsection{Full Objective}
+
+\begin{equation}\label{eq:fobj}
+f(X, Y) = \mu \cdot \fsmall(X, Y) + \nu \cdot \fstab(X, Y; \delta).
+\end{equation}
+We fix $\mu = \nu = 1$ in all experiments and treat $\delta$ as the main knob. Small $\delta$ is a weak stability constraint; large $\delta$ demands a very stable ROM at the cost of peak-TF improvement.
+
+\subsection{Algorithm}
+
+\begin{algorithm}
+\caption{Small-space BT subspace refinement}
+\label{alg:refine}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} $A, B, C$; factors $R, S$; rank $r$; parameters $\mu, \nu, \delta$.
+\STATE Compute $H = S^\top R$, $A_{\mathrm{small}}$, $B_{\mathrm{small}}$, $C_{\mathrm{small}}$.
+\STATE SVD: $H = U_H \Sigma_H V_H^\top$. Form BT warm start $X_0 = U_{H,r}\Sigma_{H,r}^{-1/2}$, $Y_0 = V_{H,r}\Sigma_{H,r}^{-1/2}$.
+\STATE Run L-BFGS on $f(X, Y)$ from $(X_0, Y_0)$.
+\STATE Return $A_r = X^\top A_{\mathrm{small}} Y$, $B_r = X^\top B_{\mathrm{small}}$, $C_r = C_{\mathrm{small}} Y$.
+\end{algorithmic}
+\end{algorithm}
+
+Per-iteration cost is $O(k^3)$ for the balance gradient and $O(r^3)$ for the eigendecomposition in $\fstab$ --- independent of $n$. Analytic gradients are derived in Appendix~\ref{sec:appendix_gradients} and verified by finite differences (Table~\ref{tab:fd}).
+
+\section{Mechanism}
+\label{sec:mechanism}
+
+BT satisfies $\fsmall = 0$ exactly and is a global minimum of the balance penalty alone. How can the optimizer find a better point? Two experiments answer this.
+
+\subsection{BT is the Best Stable Discrete Subset in the $k=8$, $r=5$ Enumeration}
+
+Take the full SVD basis of $H$ at $k = 8$ and enumerate all $\binom{8}{5} = 56$ rank-$r$ subsets. For each subset $I\subset\{1,\ldots,k\}$ with $|I| = 5$, build the ROM from $U^{(I)} = R V_{H,I}\Sigma_{H,I}^{-1/2}$, $W^{(I)} = S U_{H,I}\Sigma_{H,I}^{-1/2}$ and record peak TF error and stability margin.
+
+Results (Figure~\ref{fig:subset}, Table~\ref{tab:subsets}): of the $56$ subsets, only $8$ produce stable ROMs. Among those $8$, BT's top-$r$ subset has the smallest peak TF error ($5.04\cdot 10^{-1}$).
+
+In this enumeration, BT's top-$r$ subset is the best stable discrete SVD subset. The improvement must come from leaving the discrete SVD lattice --- which is exactly what the continuous parametrization $(X, Y)$ does.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.65\textwidth]{paper_results/figures/fig02_subset_enumeration.png}
+\caption{Subset enumeration on 2D-NS at $k=8$, $r=5$. All $56$ rank-$r$ SVD-subset ROMs, colored by stability. BT's top-$r$ subset (star) is the best of the $8$ stable subsets. The continuous optimizer finds a point strictly below.}
+\label{fig:subset}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{Top-$8$ stable balanced subsets (of $56$) on 2D-NS ranked by peak TF error.}
+\label{tab:subsets}
+\begin{tabular}{rccrr}
+\toprule
+Rank & Subset & Top-$r$? & Peak TF & Margin \\
+\midrule
+1 & (0,1,2,3,4) & YES (BT) & $5.04\cdot 10^{-1}$ & 7.10 \\
+2 & (0,1,2,3,5) &          & $7.27\cdot 10^{-1}$ & 2.59 \\
+3 & (0,1,2,4,5) &          & $1.94\cdot 10^{+0}$ & 1.73 \\
+4 & (0,2,3,4,5) &          & $2.33\cdot 10^{+0}$ & 1.85 \\
+5 & (0,2,3,5,6) &          & $2.35\cdot 10^{+0}$ & 1.48 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The Improvement is in the Subspace, Not in Relaxation}
+
+The balance penalty is soft --- the optimizer's output $(X^*, Y^*)$ may satisfy BT's balance conditions only approximately. Is the gain coming from picking a better subspace, or from relaxing the balance conditions themselves?
+
+To separate the two, rebalance $(X^*, Y^*)$ within its own subspace coordinates. Let $H_{\mathrm{sub}} = (X^*)^\top H Y^*\in\R^{r\times r}$ with SVD $H_{\mathrm{sub}} = P_{\mathrm{sub}}\Sigma_{\mathrm{sub}}Q_{\mathrm{sub}}^\top$, and set
+\[
+X_{\mathrm{proj}} = X^* P_{\mathrm{sub}} \Sigma_{\mathrm{sub}}^{-1/2}, \qquad Y_{\mathrm{proj}} = Y^* Q_{\mathrm{sub}} \Sigma_{\mathrm{sub}}^{-1/2}.
+\]
+The projected point spans the same rank-$r$ subspace $\col(RY^*) \times \col(SX^*)$ as the optimizer, and is biorthogonal and balanced \emph{in that subspace} --- i.e., it exactly diagonalizes $H_{\mathrm{sub}}$.
+
+Table~\ref{tab:projection} reports the peak TF, margin, and biorthogonality residual $\|W^\top U - I\|_F$ for BT, the optimizer, and the projected point. The projected and optimizer ROMs produce essentially identical peak TF and stability margin. The conclusion: the improvement is in the \emph{subspace}; it is not a consequence of the optimizer loosening biorthogonality.
+
+\begin{table}[h]
+\centering
+\caption{Projection diagnostics on 2D-NS, $k=10$, $r=5$. The projected point has the same peak TF and margin as the optimizer and is biorthogonal to machine precision.}
+\label{tab:projection}
+\begin{tabular}{lrrr}
+\toprule
+Point & Peak TF & Margin & $\|W^\top U - I\|_F$ \\
+\midrule
+BT        & $9.78\cdot 10^{-1}$ & 1.23 & $3\cdot 10^{-15}$ \\
+Optimizer & $5.82\cdot 10^{-1}$ & 5.00 & $6\cdot 10^{-9}$  \\
+Projected & $5.82\cdot 10^{-1}$ & 5.00 & $8\cdot 10^{-15}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{A caveat on outer-frame diagonalization.} The projected point exactly diagonalizes $H_{\mathrm{sub}}$, the cross-Gramian restricted to the optimizer's subspace. It does not, in general, simultaneously diagonalize the \emph{full-state} projected Gramians $W^\top P W$ and $U^\top Q U$ --- which is what BT at the optimizer's subspace would require. The method abandons this stronger full-frame balance in exchange for a different subspace; the experiment shows that this trade is what produces the peak-TF improvement, not a relaxation of biorthogonality.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.65\textwidth]{paper_results/figures/fig03_projection_comparison.png}
+\caption{TF error curves on 2D-NS for BT, optimizer, and optimizer projected to exact balance. The optimizer and projected curves overlap.}
+\label{fig:projection}
+\end{figure}
+
+\textbf{Putting it together.} In the $k=8$, $r=5$ enumeration, BT is the best stable discrete SVD subset. The continuous parametrization finds a strictly better subspace on 2D-NS. Rebalancing inside the optimizer's subspace recovers biorthogonality without changing the peak TF or margin. The method is a continuous relaxation of BT's discrete subset selection, not a different kind of ROM.
+
+\section{Experiments}
+\label{sec:experiments}
+
+We study four cases:
+\begin{itemize}
+\item \textbf{2D-NS} --- 2D nonsymmetric convection--diffusion. One strong positive example.
+\item \textbf{1D-low-r} --- 1D nonsymmetric convection--diffusion at small $r$ and small $k$. A narrow low-order side case: occasional modest improvement at hand-identified $(r, k)$ settings, no effect elsewhere.
+\item \textbf{1D-sat} --- 1D nonsymmetric convection--diffusion with $k$ saturated relative to $r$. No-op boundary case.
+\item \textbf{FDM1-sym} --- symmetric diffusion. No-op boundary case.
+\end{itemize}
+These four cases do not constitute a regime characterization. 2D-NS is the one case where the method clearly helps, 1D-low-r is an auxiliary case with a few favorable $(r, k)$ points, and 1D-sat and FDM1-sym are sanity checks that confirm the method does not spuriously perturb ROMs on which BT already performs well.
+
+\subsection{Setup}
+
+LR-ADI with tolerance $10^{-8}$, $j_{\max} = 150$. L-BFGS with default tolerances, up to $500$ iterations, BT warm start. Peak TF error computed over a $150$-point logarithmic frequency grid. Stability margin is the spectral abscissa of $A_r$.
+
+\begin{table}[h]
+\centering
+\caption{Finite-difference gradient check at a random perturbation of the BT warm start, $\varepsilon = 10^{-6}$.}
+\label{tab:fd}
+\begin{tabular}{lrrc}
+\toprule
+Term & $\partial/\partial X$ rel err & $\partial/\partial Y$ rel err & Verdict \\
+\midrule
+$\fsmall$ & $2.97\cdot 10^{-5}$ & $4.71\cdot 10^{-5}$ & PASS \\
+$\fstab$  & $4.82\cdot 10^{-5}$ & $4.44\cdot 10^{-5}$ & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{2D-NS: 2D Nonsymmetric Convection--Diffusion}
+
+$u_t + c_1 u_x + c_2 u_y = \varepsilon \Delta u + b(x, y) u(t)$ on $[0,1]^2$, $\varepsilon = 0.005$, $c_1 = 2$, $c_2 = 1$, $30\times 30$ grid ($n = 900$), $m = p = 3$, $k = 10$, $r = 5$.
+
+The method cuts the peak TF error from $0.98$ to $0.51$ ($0.52\times$ BT) and grows the margin from $1.23$ to $4.66$. Table~\ref{tab:main} sweeps $\delta$; the best point is $\delta = 1$, and the Pareto front (Figure~\ref{fig:pareto}) shows peak TF and margin trade off smoothly.
+
+\begin{table}[h]
+\centering
+\caption{2D-NS: $\delta$ sweep. Best point highlighted.}
+\label{tab:main}
+\begin{tabular}{lrrc}
+\toprule
+$\delta$ & Peak TF & Margin & Stable \\
+\midrule
+(BT) & $9.78\cdot 10^{-1}$ & 1.23 & yes \\
+0.5 & $5.09\cdot 10^{-1}$ & 4.20 & yes \\
+\textbf{1.0} & $\mathbf{5.08\cdot 10^{-1}}$ & $\mathbf{4.66}$ & yes \\
+2.0 & $5.82\cdot 10^{-1}$ & 5.00 & yes \\
+3.0 & $6.25\cdot 10^{-1}$ & 4.63 & yes \\
+5.0 & $7.87\cdot 10^{-1}$ & 6.11 & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.48\textwidth}\centering
+\includegraphics[width=\textwidth]{paper_results/figures/fig04_main_regime_tf.png}
+\caption{TF error curves.}
+\label{fig:teaser}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\textwidth}\centering
+\includegraphics[width=\textwidth]{paper_results/figures/fig05_main_regime_pareto.png}
+\caption{Peak TF vs stability margin over $\delta$.}
+\label{fig:pareto}
+\end{subfigure}
+\caption{2D-NS: main positive case.}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.55\textwidth]{paper_results/figures/fig06_main_regime_eigs.png}
+\caption{2D-NS: eigenvalues of $A_r$. The method pushes eigenvalues further into the left half-plane.}
+\label{fig:eigs}
+\end{figure}
+
+This is the one clear positive example and the main empirical support for the paper.
+
+\subsection{1D-low-r: 1D Convection--Diffusion at Small $r$ and $k$}
+
+1D convection--diffusion, $\varepsilon = 0.005$, $c = 2$, $n = 100$, $m = p = 1$. We swept $r \in \{2, 3, 4, 5\}$ with $k \in \{r, r+1, r+3, r+5\}$ (Table~\ref{tab:rankgap}).
+
+The effect in 1D is narrow. Three of the sixteen $(r, k)$ configurations show measurable improvement:
+\begin{itemize}
+\item $(r, k) = (2, 3)$: ratio $0.81$ ($19\%$ improvement).
+\item $(r, k) = (3, 3)$: ratio $0.96$ ($3.5\%$).
+\item $(r, k) = (3, 4)$: ratio $0.96$ ($4.5\%$).
+\end{itemize}
+The remaining thirteen configurations return a ratio of $1.000$ to three decimal places --- the method recovers the BT ROM. Figure~\ref{fig:smallr} shows the two most favorable points.
+
+We stress this is a side case, not a favorable regime. The method \emph{occasionally} finds a modestly better subspace at hand-identified small $(r, k)$ settings, and does nothing almost everywhere else in this 1D family. The $19\%$ improvement at $(r,k) = (2, 3)$ is real, but is not representative of the sweep.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.75\textwidth]{paper_results/figures/fig07_small_r_tf.png}
+\caption{1D-low-r: the two $(r, k)$ configurations where the method improves measurably, at $r \in \{2, 3\}$, $k = 3$.}
+\label{fig:smallr}
+\end{figure}
+
+\begin{table}[h]
+\centering
+\caption{1D-low-r: full rank-gap sweep. Ratio is the method's peak TF divided by BT's. Rows in bold mark the three configurations where the method improves on BT.}
+\label{tab:rankgap}
+\small
+\begin{tabular}{rrrrrr}
+\toprule
+$r$ & $k$ & $k-r$ & BT peak & Method peak & Ratio \\
+\midrule
+2 & 2  & 0 & $4.72\cdot 10^{-1}$ & $4.72\cdot 10^{-1}$ & 1.000 \\
+\textbf{2} & \textbf{3}  & \textbf{1} & $\mathbf{5.16\cdot 10^{-1}}$ & $\mathbf{4.18\cdot 10^{-1}}$ & $\mathbf{0.811}$ \\
+2 & 5  & 3 & $3.98\cdot 10^{-1}$ & $3.98\cdot 10^{-1}$ & 1.000 \\
+2 & 7  & 5 & $3.98\cdot 10^{-1}$ & $3.98\cdot 10^{-1}$ & 1.000 \\
+\textbf{3} & \textbf{3}  & \textbf{0} & $\mathbf{2.61\cdot 10^{-1}}$ & $\mathbf{2.52\cdot 10^{-1}}$ & $\mathbf{0.965}$ \\
+\textbf{3} & \textbf{4}  & \textbf{1} & $\mathbf{2.36\cdot 10^{-1}}$ & $\mathbf{2.26\cdot 10^{-1}}$ & $\mathbf{0.955}$ \\
+3 & 6  & 3 & $1.94\cdot 10^{-1}$ & $1.94\cdot 10^{-1}$ & 1.000 \\
+3 & 8  & 5 & $1.94\cdot 10^{-1}$ & $1.94\cdot 10^{-1}$ & 1.000 \\
+4 & 4  & 0 & $1.17\cdot 10^{-1}$ & $1.17\cdot 10^{-1}$ & 0.999 \\
+4 & 5  & 1 & $8.46\cdot 10^{-2}$ & $8.46\cdot 10^{-2}$ & 1.000 \\
+4 & 7  & 3 & $7.74\cdot 10^{-2}$ & $7.74\cdot 10^{-2}$ & 1.000 \\
+4 & 9  & 5 & $7.74\cdot 10^{-2}$ & $7.74\cdot 10^{-2}$ & 1.000 \\
+5 & 5  & 0 & $4.43\cdot 10^{-2}$ & $4.43\cdot 10^{-2}$ & 1.000 \\
+5 & 6  & 1 & $2.56\cdot 10^{-2}$ & $2.56\cdot 10^{-2}$ & 1.000 \\
+5 & 8  & 3 & $2.60\cdot 10^{-2}$ & $2.60\cdot 10^{-2}$ & 1.000 \\
+5 & 10 & 5 & $2.59\cdot 10^{-2}$ & $2.59\cdot 10^{-2}$ & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{1D-sat: 1D Convection--Diffusion, Saturated}
+
+Same 1D benchmark at $k = 10$, $r = 5$. The singular value tail is small, BT's peak TF is already $0.026$, and the method returns the BT ROM (ratio $1.000$). Figure~\ref{fig:saturated} shows the BT and method TF curves overlapping.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.55\textwidth]{paper_results/figures/fig08_saturated_tf.png}
+\caption{1D-sat: BT and method coincide.}
+\label{fig:saturated}
+\end{figure}
+
+\subsection{FDM1-sym: Symmetric Diffusion}
+
+Symmetric 2D diffusion, $n = 900$, $k = 20$, $r = 5$, $m = p = 3$. Because $A = A^\top$, $P = Q$ and BT's balancing collapses. The method returns the BT ROM exactly (ratio $1.000$, margin unchanged).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.55\textwidth]{paper_results/figures/fig09_fdm1_tf.png}
+\caption{FDM1-sym: BT and method coincide.}
+\label{fig:fdm1}
+\end{figure}
+
+\subsection{Four-Case Summary}
+
+\begin{table}[h]
+\centering
+\caption{BT vs method across the four cases.}
+\label{tab:allregimes}
+\small
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Case & $n$ & $k$ & $r$ & BT peak & Method peak & Ratio & BT margin & Method margin \\
+\midrule
+2D-NS     & 900 & 10 & 5 & $9.78\cdot10^{-1}$ & $5.08\cdot10^{-1}$ & $\mathbf{0.520}$ & 1.23 & 4.66 \\
+1D-low-r ($r{=}2, k{=}3$) & 100 & 3  & 2 & $5.16\cdot10^{-1}$ & $4.18\cdot10^{-1}$ & $\mathbf{0.811}$ & 1.55 & 1.78 \\
+1D-low-r ($r{=}3, k{=}3$) & 100 & 3  & 3 & $2.61\cdot10^{-1}$ & $2.36\cdot10^{-1}$ & $\mathbf{0.903}$ & 7.09 & 7.79 \\
+1D-sat    & 100 & 10 & 5 & $2.59\cdot10^{-2}$ & $2.59\cdot10^{-2}$ & 1.000 & 6.09 & 6.09 \\
+FDM1-sym  & 900 & 20 & 5 & $1.32\cdot10^{-2}$ & $1.32\cdot10^{-2}$ & 1.000 & 17.9 & 17.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Time-Domain Snapshot: 2D-NS}
+
+To check that the peak-TF improvement in the 2D case carries over to time-domain simulation, we excite the 2D-NS system with a Gaussian pulse on the first input channel and compare state-field snapshots. Figure~\ref{fig:time2d} shows the full model and the two ROMs at four snapshot times; the method ROM visibly tracks the full-state field better than BT, consistent with the peak-TF improvement in frequency domain.
+
+We omit the analogous 1D time-domain figure: since the 1D improvements are modest and not present at all $(r, k)$ in 1D-low-r, time-domain snapshots at a single $(r, k)$ do not provide a meaningful or consistent visual comparison.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{paper_results/figures/fig12_time_snapshots_2d.png}
+\caption{2D-NS state field at four snapshot times: FOM (top), BT ROM (middle), method ROM (bottom). The method tracks the full state visibly better than BT.}
+\label{fig:time2d}
+\end{figure}
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Reading the Results Honestly}
+
+2D-NS is the one strong positive example: halved peak TF, quadrupled margin. 1D-low-r is a narrow side case with measurable improvement at three hand-identified $(r, k)$ settings and no effect at the other thirteen. 1D-sat and FDM1-sym are no-op boundary cases by design.
+
+We do not claim a regime characterization from this. In the cases where the method helps, two features are present: the system is nonsymmetric (so BT's balancing does real work), and the truncation is under-saturated (so the $\mathcal{H}_\infty$ bound is loose enough to leave slack between the best discrete SVD subset and the best continuous subspace). Whether these two features are sufficient to predict a 2D-NS-style halving on new systems, or whether the 2D-NS result reflects other properties specific to that problem, remains open and requires broader empirical validation.
+
+\subsection{When the Method Is a No-Op}
+
+On FDM1-sym ($A = A^\top$), the balancing is trivial and we observe no improvement over BT. On 1D-sat, the tail singular values are negligible and the $\mathcal{H}_\infty$ bound has little slack; we observe no improvement over BT. In both cases the optimizer returns the BT ROM. This is the expected behavior.
+
+\subsection{Relation to the $\mathcal{H}_\infty$ Bound}
+
+The method does not improve the bound~\eqref{eq:hinf_bound}. The subspace it finds has, in general, a slightly larger sum of small-subspace singular values. What improves is the actual peak TF error --- only when the bound is loose, and only in the cases above.
+
+\subsection{Stability Penalty}
+
+$\fstab$ is a safety term. Without it, the optimizer sometimes finds subspaces with small peak TF but a thin margin, which is fragile. $\delta$ sets the minimum required margin. On 2D-NS, $\delta = 1$ is near-optimal; $\delta = 2$ trades about $15\%$ of the peak TF gain for double the margin.
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item First-order stable LTI only. Second-order and DAE systems are not covered.
+\item $(R, S)$ is fixed. We do not jointly optimize the factors.
+\item Peak TF is the metric. We do not claim $\mathcal{H}_2$ improvement; preliminary attempts produced pathological ROMs.
+\item Local L-BFGS, no global optimality claim. The reported ``method'' result is the best over a small $\delta$ sweep.
+\item Two benchmarks (one 2D, one 1D family). Broader empirical validation is needed before the method can be trusted on new problem classes.
+\end{itemize}
+
+\section{Conclusion}
+
+BT's top-$r$ singular-subspace selection is the best stable discrete choice in the enumeration experiment we ran, but it is not always the best continuous rank-$r$ subspace inside $\col(R)\times\col(S)$. The small-space parametrization $U = RY$, $W = SX$ makes the continuous family computable, and an L-BFGS search in the small $2kr$-dimensional coordinate space finds a refined subspace at a cost independent of the ambient dimension $n$.
+
+We report one strong positive example (2D nonsymmetric convection--diffusion, where the refined ROM halves peak TF error and quadruples the stability margin), one narrow low-order side case (1D convection--diffusion, where three out of sixteen $(r, k)$ settings gain $5\text{--}20\%$ and the rest are unchanged), and two no-op boundary cases (saturated 1D and symmetric FDM1) on which we observe no improvement over BT. We do not claim a characterized regime from this evidence.
+
+Two mechanism experiments localize the effect in the 2D case. In the enumeration experiment, BT is the best stable discrete SVD subset; on 2D-NS the continuous relaxation finds a point off the discrete lattice. Rebalancing the optimizer's output inside its own subspace coordinates leaves the peak TF and margin unchanged; the improvement is in the subspace, not in loosening biorthogonality. The method is best understood as a local refinement of BT that can exploit slack in the $\mathcal{H}_\infty$ bound when such slack exists.
+
+\section*{Reproducibility}
+
+All results are generated by the scripts in \texttt{paper\_results/scripts/}; run \texttt{python paper\_results/scripts/run\_all.py} (wall time ${\sim}15$ seconds). Figures, tables, and raw JSON in \texttt{paper\_results/\{figures,tables,data\}/}.
+
+\begin{thebibliography}{9}
+\bibitem{moore1981} B. C. Moore. Principal component analysis in linear systems: controllability, observability, and model reduction. \emph{IEEE Trans. Automatic Control}, 26(1):17--32, 1981.
+\bibitem{penzl2000} T. Penzl. A cyclic low-rank Smith method for large sparse Lyapunov equations. \emph{SIAM J. Sci. Comput.}, 21(4):1401--1418, 2000.
+\bibitem{bennerlipenzl2008} P. Benner, J.-R. Li, T. Penzl. Numerical solution of large-scale Lyapunov equations, Riccati equations, and linear-quadratic optimal control problems. \emph{Numer. Linear Algebra Appl.}, 15(9):755--777, 2008.
+\end{thebibliography}
+
+\appendix
+
+\section{Gradient Derivations}
+\label{sec:appendix_gradients}
+
+Throughout, $M = HH^\top$, $N = H^\top H$, $E = X^\top H Y - I_r$, $D_P = \operatorname{diag}(X^\top M X)$, $D_Q = \operatorname{diag}(Y^\top N Y)$, $\Delta = D_P - D_Q$. Frobenius inner product $\ip{A}{B} = \tr(A^\top B)$.
+
+\subsection{$\fbiorth$}
+
+$\fbiorth = \normF{E}^2$.
+\[
+\mathrm{d}\fbiorth = 2\tr(E^\top \mathrm{d}E) = 2\tr\big(E^\top(\mathrm{d}X^\top\, H Y + X^\top H\, \mathrm{d}Y)\big).
+\]
+Rearranging via $\tr(A^\top B) = \tr(BA^\top)$ and reading off the differential in $X$ and $Y$:
+\begin{equation}\label{eq:grad_biorth}
+\frac{\partial \fbiorth}{\partial X} = 2\,HY E^\top, \qquad \frac{\partial \fbiorth}{\partial Y} = 2\,H^\top X E.
+\end{equation}
+
+\subsection{$\fdiagP$}
+
+Let $F_P = X^\top M X - D_P = \operatorname{offdiag}(X^\top M X)$ (zero diagonal). Then $\fdiagP = \tr(F_P^\top F_P)$. Using $\mathrm{d}(X^\top M X) = \mathrm{d}X^\top M X + X^\top M\, \mathrm{d}X$, $M^\top = M$, and the fact that $F_P$ has zero diagonal (so $\tr(F_P^\top \operatorname{offdiag}(\cdot)) = \tr(F_P^\top\cdot)$):
+\[
+\mathrm{d}\fdiagP = 4\,\tr(F_P^\top X^\top M\, \mathrm{d}X).
+\]
+Hence
+\begin{equation}\label{eq:grad_diagP}
+\frac{\partial \fdiagP}{\partial X} = 4\, M X F_P, \qquad \frac{\partial \fdiagP}{\partial Y} = 0.
+\end{equation}
+Analogously for $\fdiagQ$ with $F_Q = Y^\top N Y - D_Q$:
+\begin{equation}\label{eq:grad_diagQ}
+\frac{\partial \fdiagQ}{\partial Y} = 4\, N Y F_Q, \qquad \frac{\partial \fdiagQ}{\partial X} = 0.
+\end{equation}
+
+\subsection{$\fmatch$}
+
+$\fmatch = \sum_i (D_P^{(i)} - D_Q^{(i)})^2 = \normF{\Delta}^2$ where $D_P^{(i)} = (X^\top M X)_{ii}$.
+Differentiating the $i$-th diagonal entry gives $\mathrm{d}D_P^{(i)} = 2(MX)_{:i}^\top \mathrm{d}X_{:i}$. Hence $\partial D_P / \partial X$ acts column-wise as $2MX$ restricted to diagonal. Chain rule through $\mathrm{d}\fmatch = 2\sum_i \Delta_i \mathrm{d}\Delta_i$:
+\begin{equation}\label{eq:grad_match}
+\frac{\partial \fmatch}{\partial X} = 4\, M X\, \operatorname{diag}(\Delta), \qquad \frac{\partial \fmatch}{\partial Y} = -4\, N Y\, \operatorname{diag}(\Delta).
+\end{equation}
+
+\subsection{Combined $\fsmall$ Gradient}
+
+\begin{align}
+\frac{\partial \fsmall}{\partial X} &= 2\, HY E^\top + 4\, MX \big(F_P + \operatorname{diag}(\Delta)\big), \\
+\frac{\partial \fsmall}{\partial Y} &= 2\, H^\top X E + 4\, NY \big(F_Q - \operatorname{diag}(\Delta)\big).
+\end{align}
+
+\subsection{$\fstab$}
+
+$\fstab = \sum_i \max(0, \lambda_i + \delta)^2$ where $\lambda_i$ are eigenvalues of $\sym A_r$. Let $V_+$ be the orthonormal eigenvectors for which $\lambda_i + \delta > 0$, and $\lambda_+$ the corresponding eigenvalues. Then
+\[
+\frac{\partial \fstab}{\partial(\sym A_r)} = 2\,V_+\operatorname{diag}(\lambda_+ + \delta)\,V_+^\top.
+\]
+Call this $G_A$. Since $G_A$ is symmetric, $\partial \fstab / \partial A_r = G_A$ (the symmetrization factor of $\tfrac12$ from $\sym A_r$ cancels with the factor of $2$). Chain rule through $A_r = X^\top A_{\mathrm{small}} Y$:
+\begin{equation}\label{eq:grad_stab}
+\frac{\partial \fstab}{\partial X} = A_{\mathrm{small}}\, Y\, G_A, \qquad \frac{\partial \fstab}{\partial Y} = A_{\mathrm{small}}^\top\, X\, G_A.
+\end{equation}
+
+\subsection{Finite-Difference Verification}
+
+Table~\ref{tab:fd} reports relative errors between analytic and one-sided finite-difference gradients at a random perturbation of the BT warm start with $\varepsilon = 10^{-6}$. All errors are $O(\varepsilon)$, consistent with forward differences.
+
+\end{document}

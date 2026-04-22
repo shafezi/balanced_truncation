@@ -1,0 +1,502 @@
+\documentclass[11pt,fleqn]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{mathtools}
+\usepackage{amssymb,amsfonts}
+
+\usepackage{bm}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+
+\setlength{\parindent}{0pt}
+
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ip}[2]{\left\langle #1,#2\right\rangle}
+\newcommand{\tr}{\operatorname{Tr}}
+\newcommand{\normF}[1]{\left\|#1\right\|_{F}}
+
+
+\definecolor{TermFit}{RGB}{0,102,204}   % blue
+\definecolor{TermPLin}{RGB}{204,0,0}    % red
+\definecolor{TermPQuad}{RGB}{255,128,0} % orange
+\definecolor{TermQLin}{RGB}{0,153,0}    % green
+\definecolor{TermQQuad}{RGB}{153,0,153} % purple
+\definecolor{TermBal}{RGB}{0,128,128}   % teal
+
+\newcommand{\fFit}{\textcolor{TermFit}{f_{\mathrm{fit}}}}
+\newcommand{\fBal}{\textcolor{TermBal}{f_{\mathrm{bal}}}}
+\newcommand{\fPQuad}{\textcolor{TermPQuad}{f_{P,\mathrm{quad}}}}
+\newcommand{\fQQuad}{\textcolor{TermQQuad}{f_{Q,\mathrm{quad}}}}
+
+
+
+\title{Investigation of the Projection Bases in the Penalty Method\\for Low-Rank Balanced Truncation}
+\author{Shayesteh Hafezi}
+\date{}
+
+\begin{document}
+\maketitle
+
+
+\section{Starting point: warm-starting the penalty method from LR-ADI}
+
+In previous work, I developed a penalty-based optimization method for computing low-rank Gramian
+factors $R\in\R^{n\times k_c}$ and $S\in\R^{n\times k_o}$ (with $P\approx RR^\top$, $Q\approx SS^\top$)
+by minimizing Lyapunov residuals. The projection bases $U,W\in\R^{n\times r}$ for the ROM were
+computed analytically at each step via a closed-form rank-$r$ approximation of the Gramian product $PQ$.
+
+The objective was
+\begin{equation}\label{eq:original_obj}
+\mathcal{J} = \normF{UW^\top - R(R^\top S)S^\top}^2
++ \frac{\rho_P}{2}\normF{\mathcal{R}_P(R)}^2
++ \frac{\rho_Q}{2}\normF{\mathcal{R}_Q(S)}^2,
+\end{equation}
+where $U,W$ were eliminated analytically by solving the sub-problem
+\[
+\min_{U,W}\;\normF{UW^\top - R(R^\top S)S^\top}^2
+\]
+in closed form, reducing the optimization to $R,S$ only.
+
+The first experiments used LR-ADI as a warm start for the penalty method.
+Starting from the converged W-shift LR-ADI factor $Z$, I truncated it to rank $k$ and
+initialized $R^0 = S^0 = Z_{:k}$.  The penalty method then refined these factors,
+and the Lyapunov residuals $\eta_P,\eta_Q$ converged well.
+
+%% FIGURE: rank sweep — initial vs final spectral residual
+%% Include the rank sweep plot from fdm1_table2_2 notebook (Cell 40):
+%% x-axis: rank k, y-axis: scaled spectral residual, two curves (initial, final)
+\begin{figure}[h]
+\centering
+% \includegraphics[width=0.6\textwidth]{figures/rank_sweep.pdf}
+\caption{Rank sweep: initial (truncated ADI) vs final (after penalty optimization)
+scaled spectral residual $\|L\|_2/\|BB^\top\|_2$.
+The penalty method refines the warm start at each rank.}
+\label{fig:rank_sweep}
+\end{figure}
+
+
+\section{Robustness tests: early-stop and noisy warm starts}
+
+To test robustness, I considered two degraded warm-start scenarios:
+
+\paragraph{Early-stop LR-ADI.}
+Instead of running ADI to full convergence, I truncated it after a small number of
+iterations (jmax $= 4, 8, 12, \ldots$) and used the resulting factor as warm start.
+The penalty method was able to continue improving these partially-converged factors.
+
+%% FIGURE: early-stop warm start
+%% Include the early-stop plot from fdm1_table2_2 notebook (Cell 54):
+%% x-axis: jmax (ADI steps), y-axis: scaled spectral residual, initial vs final
+\begin{figure}[h]
+\centering
+% \includegraphics[width=0.6\textwidth]{figures/earlystop_warmstart.pdf}
+\caption{Early-stop LR-ADI warm starts. The penalty method improves the residual
+beyond what the early-stopped ADI achieved.}
+\label{fig:earlystop}
+\end{figure}
+
+\paragraph{Noisy warm starts.}
+I took the converged ADI factor at rank $k=100$ and added Gaussian noise at controlled
+relative levels ($\|N\|_F/\|R\|_F = 10^{-3}, 10^{-2}, \ldots$).
+The penalty method recovered from the noise and returned to near the original residual level.
+
+%% FIGURE: noisy warm start
+%% Include the noisy warm-start plot from fdm1_table2_2 notebook (Cell 57):
+%% x-axis: relative noise level, y-axis: scaled spectral residual, initial vs final
+\begin{figure}[h]
+\centering
+% \includegraphics[width=0.6\textwidth]{figures/noisy_warmstart.pdf}
+\caption{Noisy warm starts at rank $k=100$.
+The method is robust to moderate perturbations of the initial factor.}
+\label{fig:noisy}
+\end{figure}
+
+These experiments confirmed that the penalty method produces good Gramian factors $R,S$.
+The natural next question was: does the resulting reduced-order model also have good quality?
+
+
+\section{Building and evaluating the reduced-order model}
+
+With the Gramian factors $R,S$ in hand, the ROM operators are constructed via
+Petrov--Galerkin projection with trial basis $U$ and test basis $W$:
+\[
+A_r = W^\top A U,\qquad B_r = W^\top B,\qquad C_r = CU,\qquad D_r = D.
+\]
+To evaluate ROM quality, I set up a fair comparison notebook with:
+\begin{itemize}
+\item a dense BT reference (exact, via \texttt{scipy.linalg.solve\_continuous\_lyapunov}),
+\item full-rank ADI BT (converged LR-ADI followed by the standard SVD-of-$H$ pipeline),
+\item rank-$k$ ADI BT (truncated factors, same pipeline),
+\item the penalty method at the same rank $k$.
+\end{itemize}
+The comparison metric was the transfer function error
+$\|G(j\omega) - G_r(j\omega)\|_2$ evaluated over a range of frequencies.
+
+
+\section{The problem: penalty method ROM is 1.5x worse}
+
+At rank $k=40$ and ROM order $r=10$ on the FDM1 test problem ($n=3600$, $m=p=5$),
+the penalty method produced a ROM with peak transfer function error approximately
+$1.72\times 10^{-2}$, while ADI BT achieved $1.12\times 10^{-2}$ ---
+a ratio of about $1.54$.
+
+%% FIGURE: fair comparison TF error (original penalty vs ADI BT)
+%% Include the TF error plot from fair_comparison notebook (Cell 10):
+%% Dense BT, ADI BT (full), ADI BT (k=40), Penalty (k=40)
+\begin{figure}[h]
+\centering
+% \includegraphics[width=0.7\textwidth]{figures/fair_comparison_original.pdf}
+\caption{Transfer function error: the penalty method (red) is approximately 1.5x worse than
+ADI BT (green/orange) despite using the same rank budget $k=40$.}
+\label{fig:fair_original}
+\end{figure}
+
+This was surprising because the Gramian factors themselves were accurate.
+Something was wrong with the projection bases $U,W$.
+
+
+\section{Diagnostic: is the problem in $R,S$ or in $U,W$?}
+
+To isolate the source of the quality gap, I designed an ablation study at $k=80$
+(where the penalty method achieves $\eta_P = \eta_Q = 0$, i.e., exact Gramian factors).
+Three ROMs were built from the same penalty-method factors:
+\begin{itemize}
+\item \textbf{Method A:} Use the penalty method's own $U,W$ (from the closed-form), biorthogonalize,
+      then project.
+\item \textbf{Method B:} Take the penalty method's $R,S$ and feed them into the
+      \emph{standard BT pipeline} (SVD of $H = S^\top R$, scale by $\Sigma^{-1/2}$).
+\item \textbf{Method C:} ADI BT at the same rank (baseline).
+\end{itemize}
+
+The results were conclusive:
+\begin{center}
+\begin{tabular}{lc}
+\toprule
+Method & Peak TF error \\
+\midrule
+Dense BT (exact) & $1.1158\times 10^{-2}$ \\
+ADI factors $\to$ standard BT & $1.1158\times 10^{-2}$ \\
+Penalty $R,S$ $\to$ standard BT & $1.1158\times 10^{-2}$ \\
+Penalty $U,W$ + biorthogonalize & $1.7205\times 10^{-2}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% FIGURE: Section 9 diagnostic plot
+%% Include the "Is the problem in R,S or U,W?" plot from fair_comparison notebook (Cell 29):
+%% Four curves: Dense BT, ADI->std BT, Penalty R,S->std BT, Penalty U,W
+\begin{figure}[h]
+\centering
+% \includegraphics[width=0.7\textwidth]{figures/diagnostic_RS_vs_UW.pdf}
+\caption{Diagnostic at $k=80$: the penalty method's $R,S$ are as good as ADI factors
+(green matches orange/blue), but the penalty method's $U,W$ produce a worse ROM (red).}
+\label{fig:diagnostic}
+\end{figure}
+
+Methods B and C are identical, confirming that the penalty method's Gramian factors $R,S$ are as good
+as ADI factors. The problem is entirely in how $U,W$ are constructed.
+
+
+\section{Root cause analysis: $\sigma^{+1/2}$ vs $\sigma^{-1/2}$ scaling}
+
+The closed-form solution \texttt{solve\_UW\_closed\_form} minimizes
+\[
+\normF{UW^\top - R(R^\top S)S^\top}^2 \approx \normF{UW^\top - PQ}^2.
+\]
+This is a rank-$r$ approximation of the Gramian product $PQ$.
+The eigenvalues of $PQ$ are $\sigma_i^2$ (squares of the Hankel singular values),
+so the rank-$r$ approximation produces bases with $\sigma^{+1/2}$ scaling.
+
+In contrast, the standard BT pipeline computes the SVD of the cross-Gramian
+$H = S^\top R$ and forms
+\[
+U = R\,V_{H,r}\,\Sigma_{H,r}^{-1/2},\qquad
+W = S\,U_{H,r}\,\Sigma_{H,r}^{-1/2},
+\]
+which uses $\sigma^{-1/2}$ scaling.  These are opposite scalings:
+the closed-form over-emphasizes the dominant modes ($\sigma^{+1/2}$ weighting)
+while BT carefully balances them ($\sigma^{-1/2}$ weighting).
+
+This explained the 1.5x quality gap: the Gramian factors were correct, but the
+projection bases had the wrong scaling.
+
+
+\section{Attempt 1: balancing objective for $U,W$}
+
+Rather than simply applying the SVD at the end (which would reduce the method to
+ADI + standard post-processing), I wanted to find $U,W$ through the optimization itself.
+The idea was to replace the fit term $\fFit$ with a \emph{balancing objective}
+$\fBal$ that enforces the BT structural conditions directly.
+
+In classical balanced truncation, the projection bases satisfy
+\begin{equation}\label{eq:bt_conditions}
+W^\top (RR^\top) W = \Sigma,\qquad
+U^\top (SS^\top) U = \Sigma,\qquad
+W^\top U = I_r,
+\end{equation}
+where $\Sigma = \mathrm{diag}(\sigma_1,\ldots,\sigma_r)$ emerges from the optimization.
+These conditions require: diagonal projected Gramians, equality of both projected Gramians,
+and biorthogonality of the bases.
+
+I introduced small intermediate matrices
+\[
+H_W := R^\top W \in\R^{k_c\times r},\qquad
+H_U := S^\top U \in\R^{k_o\times r},
+\]
+so that the projected Gramians are
+\[
+G_P := W^\top(RR^\top)W = H_W^\top H_W,\qquad
+G_Q := U^\top(SS^\top)U = H_U^\top H_U,
+\]
+and defined the balancing objective as
+\begin{equation}\label{eq:fbal}
+\fBal = \underbrace{\normF{\mathrm{offdiag}(G_P)}^2}_{\text{$G_P$ diagonal}}
++ \underbrace{\normF{\mathrm{offdiag}(G_Q)}^2}_{\text{$G_Q$ diagonal}}
++ \underbrace{\normF{G_P - G_Q}^2}_{\text{$G_P = G_Q$}}
++ \underbrace{\normF{W^\top U - I_r}^2}_{\text{biorthogonality}}.
+\end{equation}
+
+The gradients of $\fBal$ with respect to each variable are, with
+$D_P = \mathrm{offdiag}(G_P)$, $D_Q = \mathrm{offdiag}(G_Q)$,
+$\Delta = G_P - G_Q$, and $E = W^\top U - I_r$:
+\begin{align}
+\frac{\partial \fBal}{\partial U} &= 4\,S\,H_U(D_Q - \Delta) + 2\,W\,E, \label{eq:grad_U} \\
+\frac{\partial \fBal}{\partial W} &= 4\,R\,H_W(D_P + \Delta) + 2\,U\,E^\top, \label{eq:grad_W} \\
+\frac{\partial \fBal}{\partial R} &= 4\,W(D_P + \Delta)H_W^\top, \label{eq:grad_R} \\
+\frac{\partial \fBal}{\partial S} &= 4\,U(D_Q - \Delta)H_U^\top. \label{eq:grad_S}
+\end{align}
+All operations involve only small matrices ($r\times r$, $k\times r$), costing $\mathcal{O}(nkr)$.
+These gradients were verified against centered finite differences.
+
+
+\subsection{Joint optimization attempt}
+
+The first attempt was to optimize all four variables jointly with a single L-BFGS:
+\[
+\min_{R,S,U,W}\;
+\frac{\rho_P}{2}\normF{\mathcal{R}_P(R)}^2
++ \frac{\rho_Q}{2}\normF{\mathcal{R}_Q(S)}^2
++ \mu\,\fBal(R,S,U,W).
+\]
+The Lyapunov gradients for $R,S$ were combined with the balancing gradients,
+while $U,W$ received only balancing gradients.
+
+This formulation suffered from instability: the balance gradients for $R,S$
+(equations \eqref{eq:grad_R}--\eqref{eq:grad_S}) destabilized the Lyapunov solution.
+The optimizer would push $R,S$ away from Lyapunov feasibility in order to help $U,W$
+achieve biorthogonality.
+
+Removing the balance gradients from $R,S$ (so that $R,S$ only received Lyapunov gradients)
+created a different problem: the objective $\mathcal{J}$ still included $\mu\,\fBal$
+(which depends on $R,S$), but the gradient no longer reflected this dependence.
+This gradient inconsistency violated L-BFGS assumptions and caused the line search to break down,
+leading to explosions in the residuals.
+
+
+\subsection{Alternating optimization}
+
+To resolve the gradient inconsistency, I switched to alternating optimization with two
+separate L-BFGS sub-problems per outer iteration:
+
+\begin{enumerate}
+\item \textbf{Fix $U,W$; optimize $R,S$ for Lyapunov feasibility:}
+\[
+\min_{R,S}\;\frac{\rho_P}{2}\normF{\mathcal{R}_P(R)}^2
++ \frac{\rho_Q}{2}\normF{\mathcal{R}_Q(S)}^2.
+\]
+\item \textbf{Fix $R,S$; optimize $U,W$ for balancing:}
+\[
+\min_{U,W}\;\mu\,\fBal(R,S,U,W).
+\]
+\item \textbf{Increase $\rho$:} $\rho_P \leftarrow \gamma\rho_P$, $\rho_Q \leftarrow \gamma\rho_Q$.
+\end{enumerate}
+Each sub-problem has a consistent objective and gradient, so L-BFGS works correctly.
+This scheme was stable and produced well-behaved convergence.
+
+
+\section{Results with BT warm start: exact match}
+
+With the full ADI warm start (BT cross-Gramian SVD for $U^0,W^0$), the balanced penalty
+method matched ADI BT exactly:
+
+\begin{center}
+\begin{tabular}{lc}
+\toprule
+Method & Peak TF error \\
+\midrule
+Dense BT (exact) & $1.1158\times 10^{-2}$ \\
+ADI BT ($k=40$) & $1.1160\times 10^{-2}$ \\
+Balanced Penalty ($k=40$) & $1.1160\times 10^{-2}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% FIGURE: fair comparison with balanced penalty (BT warm start)
+%% Include the TF error plot from fair_comparison_balanced notebook (Section 4):
+%% All four curves should overlap
+\begin{figure}[h]
+\centering
+% \includegraphics[width=0.7\textwidth]{figures/fair_comparison_balanced.pdf}
+\caption{With BT warm start, the balanced penalty method matches ADI BT exactly.}
+\label{fig:balanced_warmstart}
+\end{figure}
+
+However, the convergence diagnostics revealed that $U,W$ barely moved from their
+initialization (gradient norms $\|\nabla_U\| \sim 10^{-6}$, $\|\nabla_W\| \sim 10^{-6}$).
+The optimizer was preserving the BT bases, not discovering them.
+
+%% FIGURE: convergence diagnostics (6-panel, BT warm start)
+%% Include the 6-panel convergence plot from fair_comparison_balanced notebook (Section 5):
+%% J, etaP/etaQ, f_diag, f_match, f_biorth, grad norms
+\begin{figure}[h]
+\centering
+% \includegraphics[width=\textwidth]{figures/convergence_bt_warmstart.pdf}
+\caption{Convergence diagnostics with BT warm start. The balancing terms start near
+machine epsilon and stay there; $U,W$ gradients are negligible.}
+\label{fig:convergence_warmstart}
+\end{figure}
+
+
+\section{Can $\fBal$ discover $U,W$ from scratch?}
+
+The key question was whether the balancing objective could \emph{find} good projection
+bases without the BT warm start, not just preserve them.
+
+\subsection{Random $U,W$ initialization}
+
+I initialized $R^0,S^0$ from ADI (good Gramian factors) but set $U^0,W^0$ to random
+vectors in $\R^{n\times r}$.
+
+Result: $\fBal$ converged to machine epsilon (all four terms at $10^{-15}$ or below),
+but the ROM was approximately $22\times$ worse than ADI BT.
+
+\subsection{Column-space initialization}
+
+Since the BT bases live in $\mathrm{col}(R)\times\mathrm{col}(S)$
+(i.e., $U = R\,V_{H,r}\,\Sigma^{-1/2}$ is a linear combination of columns of $R$),
+I initialized
+\[
+U^0 = R^0\,C_U,\qquad W^0 = S^0\,C_W,
+\]
+for random coefficient matrices $C_U\in\R^{k\times r}$, $C_W\in\R^{k\times r}$.
+This places $U^0,W^0$ in the correct column space without any SVD computation.
+
+Result: again, $\fBal \to 0$ perfectly, but the ROM remained $\sim 20\times$ worse.
+
+%% FIGURE: TF error with random U,W / col-space U,W
+%% Include the TF error plot from fair_comparison_balanced notebook (Section 8)
+\begin{figure}[h]
+\centering
+% \includegraphics[width=0.7\textwidth]{figures/colspace_uw_result.pdf}
+\caption{Column-space initialization for $U,W$: the balancing objective converges perfectly
+($\fBal \to 0$), but the ROM quality does not match ADI BT.}
+\label{fig:colspace}
+\end{figure}
+
+%% FIGURE: convergence diagnostics for col-space U,W (6-panel)
+%% Include the 6-panel convergence plot from fair_comparison_balanced notebook (Section 8)
+\begin{figure}[h]
+\centering
+% \includegraphics[width=\textwidth]{figures/convergence_colspace.pdf}
+\caption{Convergence diagnostics with column-space $U,W$ initialization.
+All balancing terms converge to machine epsilon, yet the ROM is $\sim 20\times$ worse.}
+\label{fig:convergence_colspace}
+\end{figure}
+
+
+\section{Why $\fBal = 0$ is not enough: the subspace selection problem}
+
+The explanation is that the balancing conditions \eqref{eq:bt_conditions} are
+\emph{necessary but not sufficient} for good BT bases.
+
+Consider the SVD of the cross-Gramian $H = S^\top R \in \R^{k\times k}$:
+\[
+H = U_H\,\Sigma_H\,V_H^\top,\qquad
+\Sigma_H = \mathrm{diag}(\sigma_1,\ldots,\sigma_k),\qquad
+\sigma_1 \ge \sigma_2 \ge \cdots \ge \sigma_k > 0.
+\]
+For \emph{any} subset of $r$ indices $\{i_1,\ldots,i_r\}\subset\{1,\ldots,k\}$,
+the bases
+\[
+U = R\,V_{H,\{i_1,\ldots,i_r\}}\,\Sigma_{\{i_1,\ldots,i_r\}}^{-1/2},\qquad
+W = S\,U_{H,\{i_1,\ldots,i_r\}}\,\Sigma_{\{i_1,\ldots,i_r\}}^{-1/2}
+\]
+satisfy all four balancing conditions:
+\[
+G_P = G_Q = \mathrm{diag}(\sigma_{i_1},\ldots,\sigma_{i_r}),\qquad
+W^\top U = I_r.
+\]
+This means $\fBal = 0$ has $\binom{k}{r}$ isolated solutions (one per choice of $r$
+singular vectors out of $k$). The BT choice $\{1,2,\ldots,r\}$ (top-$r$) is only one of them.
+
+The optimization landscape of $\fBal$ has multiple local minima, each corresponding to a
+different balanced subspace. L-BFGS converges to whichever minimum is nearest to the
+initial point. Without knowledge of which singular vectors to select, the initial point
+is essentially random among these minima, and the optimizer has no gradient signal to
+move from one minimum to another.
+
+\subsection{Attempted fix: trace maximization}
+
+I attempted to add a subspace selection term
+$-\lambda\big(\tr(G_P) + \tr(G_Q)\big)$
+to the $U,W$ objective, which would maximize $\sigma_{i_1} + \cdots + \sigma_{i_r}$
+and thus prefer the top-$r$ Hankel singular values.
+
+This failed because the trace term is unbounded below: the optimizer scaled $U,W$
+to grow in norm (along balanced directions where $\mathrm{offdiag}(G_P) = 0$),
+driving $\tr(G_P) \to \infty$ regardless of which subspace was selected.
+Reducing $\lambda$ did not resolve this --- the competition between the bounded
+balance terms and the unbounded trace term was fundamentally ill-conditioned.
+
+
+\section{Conclusions and what was learned}
+
+\begin{enumerate}
+\item \textbf{The penalty method produces excellent Gramian factors.}
+The Lyapunov residuals converge well, and the factors $R,S$ match ADI quality
+(the standard BT pipeline applied to penalty $R,S$ gives the same ROM as ADI BT).
+
+\item \textbf{The original $U,W$ closed-form was wrong.}
+The fit term $\normF{UW^\top - PQ}^2$ produces a rank-$r$ approximation
+with $\sigma^{+1/2}$ scaling, while BT requires $\sigma^{-1/2}$ scaling.
+This explains the observed $1.5\times$ quality gap.
+
+\item \textbf{The balancing conditions are necessary but not sufficient.}
+The four conditions (diagonal projected Gramians, matching, biorthogonality)
+have multiple solutions --- one per choice of $r$ singular vectors out of $k$.
+Local optimization converges to the nearest balanced subspace, which is
+generically not the optimal one.
+
+\item \textbf{The SVD of $S^\top R$ encodes essential subspace selection information.}
+It is not merely a computational convenience; it identifies the dominant
+$r$-dimensional subspace that no local objective can replace.
+This is a global operation that cannot be replicated by gradient-based optimization
+from a generic starting point.
+
+\item \textbf{Alternating optimization is the correct framework.}
+Joint optimization of $R,S,U,W$ in a single L-BFGS fails due to gradient
+inconsistency or destabilization.  Separating the Lyapunov sub-problem
+($R,S$) from the balancing sub-problem ($U,W$) gives stable, well-posed
+sub-problems with consistent objectives and gradients.
+
+\item \textbf{The balancing objective preserves good bases.}
+When initialized with BT bases, $\fBal$ keeps $U,W$ at their optimal
+values throughout the optimization (ratio $= 1.0$).  This confirms
+that the structural conditions are correct --- they simply do not
+uniquely determine the solution.
+\end{enumerate}
+
+The investigation clarifies the boundary between what optimization can and cannot
+achieve in the context of balanced truncation.
+The Gramian factors $R,S$ are amenable to optimization (the Lyapunov residual landscape
+is well-behaved), but the projection bases $U,W$ require a global subspace selection
+step that is inherently non-local.
+
+
+\end{document}

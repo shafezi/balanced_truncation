@@ -1,0 +1,746 @@
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,amsfonts,amsthm}
+\usepackage[margin=1in]{geometry}
+\newcommand{\R}{\mathbb{R}}
+
+\setlength{\parindent}{0pt}
+
+\title{My thoughts on projection-based ROM: POD and balanced truncation}
+\author{Shayesteh Hafezi}
+\date{2026}
+
+
+
+\begin{document}
+
+\maketitle
+
+
+\section{Introduction}
+
+\subsection{Full-order model and reduced-order model}
+
+We consider a (large-scale) linear time-invariant (LTI) dynamical system
+\[
+\dot{x}(t) = A x(t) + B u(t), \qquad y(t) = C x(t) + D u(t),
+\]
+where \(x(t)\in\mathbb{R}^n\) is the high-dimensional state, \(u(t)\in\R^{m}\) is the input,
+and \(y(t)\in\mathbb{R}^p\) is the output. Here \(A\in\mathbb{R}^{n\times n}\) is Hurwitz (stable),
+\(B\in\mathbb{R}^{n\times m}\), \(C\in\mathbb{R}^{p\times n}\), and \(D\in\mathbb{R}^{p\times m}\).
+When \(n\) is very large, simulation, optimization, and control design can be expensive \cite{benner2015survey}.
+
+A \emph{reduced-order model (ROM)} seeks a much smaller dynamical system of dimension
+\(r \ll n\),
+\[
+\dot x_r(t) = A_r x_r(t) + B_r u(t),\qquad y_r(t) = C_r x_r(t) + D_r u(t),
+\]
+that approximates the behavior of the full system.
+
+
+\section{Common ROM construction by projection}
+
+Many ROM methods can be described by choosing two matrices
+\[
+V_{\mathrm{trial}}\in\mathbb{R}^{n\times r} \quad \text{(trial basis)}, 
+\qquad
+W_{\mathrm{test}}\in\mathbb{R}^{n\times r} \quad \text{(test basis)},
+\]
+and approximating the state by
+\[
+x(t) \approx V_{\mathrm{trial}}\, x_r(t),
+\]
+where \(x_r(t)\in\mathbb{R}^r\) are reduced coordinates.
+
+\subsection{Petrov--Galerkin condition: enforcing the ROM}
+
+The reduced model is obtained by enforcing the residual to be orthogonal to the
+test space.
+Define the residual of the dynamics:
+\[
+r(t) := \dot{x}(t) - A x(t) - Bu(t).
+\]
+Substitute \(x(t)\approx V_{\mathrm{trial}} x_r(t)\) to obtain the approximate residual
+\[
+r(t)\approx V_{\mathrm{trial}}\dot{x}_r(t) - A V_{\mathrm{trial}} x_r(t) - Bu(t).
+\]
+We then choose a test basis \(W_{\mathrm{test}}\in\mathbb{R}^{n\times r}\) (not necessarily equal to \(V_{\mathrm{trial}}\)) and enforce
+\[
+W_{\mathrm{test}}^\top r(t)=0,
+\]
+i.e.,
+\[
+W_{\mathrm{test}}^\top\left(V_{\mathrm{trial}}\dot{x}_r(t) - A V_{\mathrm{trial}} x_r(t) - Bu(t)\right)=0.
+\]
+If \(W_{\mathrm{test}}^\top V_{\mathrm{trial}}\) is invertible, this yields the reduced system
+\[
+\dot{x}_r(t) = A_r x_r(t) + B_r u(t), \qquad y_r(t) = C_r x_r(t) + D_r u(t).
+\]
+
+\subsection{Reduced operators \(A_r,B_r,C_r,D_r\)}
+
+With \(W_{\mathrm{test}}^\top V_{\mathrm{trial}}\) invertible, the reduced operators are
+\[
+A_r = (W_{\mathrm{test}}^\top V_{\mathrm{trial}})^{-1} W_{\mathrm{test}}^\top A V_{\mathrm{trial}},\qquad
+B_r = (W_{\mathrm{test}}^\top V_{\mathrm{trial}})^{-1} W_{\mathrm{test}}^\top B,\qquad
+C_r = C V_{\mathrm{trial}},\qquad
+D_r = D.
+\]
+This shows that the ROM is completely determined once we choose the bases \(V_{\mathrm{trial}}\) and \(W_{\mathrm{test}}\).
+The remaining question is: what criteria should we use to choose them? \cite{benner2015survey}
+
+\subsection{What remains: how \(V_{\mathrm{trial}},W_{\mathrm{test}}\) are chosen}
+
+The methods differ mainly in how they pick \(V_{\mathrm{trial}}\) and \(W_{\mathrm{test}}\). The methods can be either \textbf{state-driven} or \textbf{input--output-driven}.
+State-driven methods (e.g., POD) pick a subspace that approximates \emph{state trajectories} well and learn subspaces from state trajectory data.
+Input--output-driven methods (e.g., balanced truncation) pick directions that matter most for the \emph{input--output map} and use controllability/observability concepts to identify directions
+important for the input--output map. In the next section, we will try to address each method separately.
+
+
+
+
+\section{Method I: Proper Orthogonal Decomposition (POD)}
+
+\subsection{Goal: approximate state trajectories from data}
+
+If we have access to representative trajectories (simulations or measurements), we can learn a low-dimensional
+subspace that captures dominant patterns in the state. This is often called
+\emph{Proper Orthogonal Decomposition (POD)}. POD primarily seeks a basis that represents the state trajectories observed in the data
+well. In other words, ``important'' directions are those that carry large energy/variance
+in the snapshot set.
+
+\subsection{POD algorithm (snapshots \(\rightarrow\) SVD \(\rightarrow\) truncation)}
+
+\textbf{Step 1 (collect state snapshots).}
+Collect snapshots \(x(t_1),\ldots,x(t_N)\in\mathbb{R}^n\) and form the snapshot matrix
+\[
+X = \begin{bmatrix}
+x(t_1) & x(t_2) & \cdots & x(t_N)
+\end{bmatrix}\in\mathbb{R}^{n\times N}.
+\]
+
+\noindent \textbf{Step 2 (compute the dominant state subspace).}
+Compute the singular value decomposition (SVD)
+\[
+X = U_{\mathrm{POD}} \Sigma_{\mathrm{POD}} V_{\mathrm{POD}}^\top,
+\]
+and truncate to rank \(r\):
+\[
+X \approx X_r := U_{\mathrm{POD},r}\, \Sigma_{\mathrm{POD},r}\, V_{\mathrm{POD},r}^\top.
+\]
+The columns of \(U_{\mathrm{POD},r}\) span the best rank-\(r\) subspace for approximating the snapshot data \cite{kunisch2002pod}.
+
+\subsection{Choosing trial and test spaces for POD}
+
+\textbf{Step 3 (choose trial and test spaces).}
+A typical choice is
+\[
+V_{\mathrm{trial}} := U_{\mathrm{POD},r},
+\]
+and then either:
+\begin{itemize}
+\item \textbf{Galerkin:} \(W_{\mathrm{test}}:=V_{\mathrm{trial}}\) (common when \(V_{\mathrm{trial}}\) has orthonormal columns), or
+\item \textbf{Petrov--Galerkin:} choose \(W_{\mathrm{test}}\) to improve numerical stability or to enforce additional structure.
+\end{itemize}
+
+\subsection{POD ROM operators}
+
+Once \(V_{\mathrm{trial}}\) and \(W_{\mathrm{test}}\) are chosen as above, the POD ROM operators
+\(A_r,B_r,C_r,D_r\) are obtained using the projection formulas in Section~2.
+
+
+
+\section{Method II: Balanced truncation (BT)}
+
+Balanced truncation (BT) corresponds to the input--output-driven viewpoint: it aims to compress the system
+in a way that preserves the input--output mapping \(u \mapsto y\) and prioritizes directions that matter most for the
+\emph{input-to-output behavior}, not necessarily those with the largest state energy in a dataset. This is crucial in control
+and estimation, where we care about how inputs influence outputs rather than only about state energy in a dataset.
+
+\subsection{Goal: preserve input--output behavior}
+
+BT tries to answer which state-space directions are:
+\begin{itemize}
+\item \emph{easy to reach} from the input \(u\) (high controllability), and
+\item \emph{easy to see} at the output \(y\) (high observability)?
+\end{itemize}
+BT keeps the directions that are simultaneously controllable and observable, and truncates directions that are
+hard to both excite and observe, because they contribute little to input--output behavior.
+
+\subsection{Gramians: controllability and observability}
+
+Assume \(A\) is Hurwitz and the realization is minimal (controllable and observable), so that the Gramians are well-defined
+and positive definite.
+The controllability and observability Gramians \(P\) and \(Q\) are defined as the (unique) solutions of the Lyapunov equations
+\[
+A P + P A^\top + B B^\top = 0,
+\qquad
+A^\top Q + Q A + C^\top C = 0,
+\]
+where \(P\) measures controllability and \(Q\) measures observability.
+
+(If the system is discrete-time and \(A\) is Schur stable, the analogous objects satisfy Stein equations:
+\[
+  P = A P A^\top + B B^\top, \qquad
+  Q = A^\top Q A + C^\top C.
+\]
+We focus on continuous time below; the steps are analogous in discrete time.)
+
+\subsection{Balancing transform and Hankel singular values}
+
+BT seeks a change of coordinates
+\[
+  x = T z \qquad (\text{equivalently } z = T^{-1}x),
+\]
+with \(x \in \mathbb{R}^n\), \(z \in \mathbb{R}^n\), and \(T \in \mathbb{R}^{n \times n}\) invertible, such that in the new coordinates
+the Gramians become equal and diagonal:
+\[
+  P_b = T^{-1} P\,T^{-T} = \Sigma,\qquad
+  Q_b = T^{T} Q\,T = \Sigma.
+\]
+This is the meaning of ``balancing'': in balanced coordinates, each state direction has the same controllability and observability weight, and directions decouple in importance.
+
+The diagonal entries of \(\Sigma\) are the \emph{Hankel singular values} \(\sigma_1 \ge \sigma_2 \ge \cdots \ge \sigma_n \ge 0\),
+which quantify the input--output importance of each balanced direction.
+They can be characterized as
+\[
+\sigma_i = \sqrt{\lambda_i(PQ)}.
+\]
+Large \(\sigma_i\) correspond to directions that are simultaneously easy to reach and easy to observe \cite{moore1981pca, glover1984hankel}.
+
+\subsection{Balanced realization and truncation (block partition)}
+
+Substituting \(x=Tz\) yields a balanced realization with
+\[
+  A_b = T^{-1} A T,\qquad
+  B_b = T^{-1} B,\qquad
+  C_b = C T, \qquad
+  D_b = D.
+\]
+Partition \(z=\begin{bmatrix} z_1 \\ z_2\end{bmatrix}\) with \(z_1\in\mathbb{R}^r\) and partition \(A_b,B_b,C_b\) conformably:
+\[
+  A_b =
+  \begin{bmatrix}
+    A_{11} & A_{12} \\
+    A_{21} & A_{22}
+  \end{bmatrix},\quad
+  B_b =
+  \begin{bmatrix}
+    B_1 \\ B_2
+  \end{bmatrix},\quad
+  C_b =
+  \begin{bmatrix}
+    C_1 & C_2
+  \end{bmatrix}.
+\]
+Balanced truncation discards the less important coordinates \(z_2\) (corresponding to smaller Hankel singular values) and defines the order-\(r\) ROM as
+\[
+  A_r := A_{11},\qquad B_r := B_1,\qquad C_r := C_1,\qquad D_r := D,
+\]
+with reduced state \(x_r := z_1 \in \mathbb{R}^r\).
+
+\subsection{Truncation induces projection (connection to Section 2)}
+
+The balancing transform \(x=Tz\) is a full-order (\(n\)-dimensional) coordinate change.
+Reduction happens when we truncate the balanced coordinates by keeping only the first \(r\) components of \(z\).
+This truncation can be written as a projection that fits the common construction in Section~2.
+
+Let
+\[
+E_r := \begin{bmatrix} I_r \\ 0 \end{bmatrix}\in\mathbb{R}^{n\times r}.
+\]
+Keeping \(z_1\) and discarding \(z_2\) can be written as \(z \approx E_r x_r\) where \(x_r:=z_1\in\mathbb{R}^r\).
+Mapping back to the original coordinates \(x=Tz\) yields
+\[
+x \approx T E_r x_r.
+\]
+Thus truncation defines a trial basis in the original coordinates,
+\[
+V_{\mathrm{trial}} := T E_r \in \mathbb{R}^{n\times r}.
+\]
+A matching test basis is
+\[
+W_{\mathrm{test}} := T^{-T} E_r \in \mathbb{R}^{n\times r},
+\]
+and one checks that \(W_{\mathrm{test}}^\top V_{\mathrm{trial}} = I_r\). Using these trial/test spaces in the projection formulas of Section~2
+reproduces the block-form ROM operators \(A_r=A_{11}\), \(B_r=B_1\), \(C_r=C_1\), \(D_r=D\).
+
+\subsection{Square-root balanced truncation (practical construction)}
+
+The previous description is conceptually clean: BT is defined by a transformation \(T\) that balances the Gramians and then truncates the least important coordinates.
+However, explicitly computing \(T\) is usually avoided in practice, especially for large-scale systems.
+
+Even in moderate dimensions, computing \(T\) naively typically requires manipulating full \(n\times n\) Gramians and performing dense factorizations/decompositions.
+For large \(n\), this is undesirable because \(T\) is dense and expensive to store, and intermediate operations can be numerically ill-conditioned.
+
+The key idea is that we do not need the full balancing transformation \(T\) to build an order-\(r\) ROM.
+We only need the dominant balanced directions associated with the largest Hankel singular values.
+Square-root BT provides a numerically stable way to obtain these directions using Gramian factorizations and an SVD of a coupling matrix \cite{laub1987balancing}.
+
+\subsubsection{Square-root factors of the Gramians}
+
+If \(A\) is Hurwitz and the system is minimal, then the Lyapunov equations have unique solutions \(P,Q\succ 0\).
+Therefore, they can be factorized as:
+\[
+P = R R^\top,\qquad Q = S S^\top,
+\]
+where \(R,S\in\R^{n\times n}\) are invertible. (In large-scale implementations, these are replaced by low-rank factors, but we focus on the exact identities first.)
+
+\subsubsection{The coupling matrix \(H=S^\top R\) and the Hankel singular values}
+
+Define the coupling matrix
+\[
+H := S^\top R \in \R^{n\times n},
+\]
+and compute its SVD
+\[
+H = U_{\mathrm{BT}}\, \Sigma\, V_{\mathrm{BT}}^\top,
+\]
+where \(U_{\mathrm{BT}},V_{\mathrm{BT}}\in\R^{n\times n}\) are orthogonal and  $\Sigma=\mathrm{diag}(\sigma_1,\ldots,\sigma_n)$, where the diagonal entries $\sigma_i$ are the \emph{Hankel singular values}.
+
+\subsubsection{Why \(\sigma_i(S^\top R)=\sqrt{\lambda_i(PQ)}\)}
+
+This follows from a standard similarity argument that avoids forming \(PQ\) explicitly. Since \(P\succ 0\), \(P^{1/2}\) is invertible and
+\[
+PQ \sim P^{1/2} Q P^{1/2},
+\]
+because
+\[
+P^{-1/2} (PQ) P^{1/2} = P^{1/2} Q P^{1/2}.
+\]
+Thus \(PQ\) and \(P^{1/2}QP^{1/2}\) have the same eigenvalues. Using \(P=RR^\top\), we may take \(P^{1/2}=R\), giving
+\[
+P^{1/2} Q P^{1/2} = R Q R^\top = R (SS^\top) R^\top = (S^\top R)^\top (S^\top R) = H^\top H.
+\]
+Therefore,
+\[
+\lambda_i(PQ) = \lambda_i(H^\top H).
+\]
+Finally, since the eigenvalues of \(H^\top H\) are the squared singular values of \(H\),
+\[
+\lambda_i(H^\top H) = \sigma_i(H)^2,
+\]
+we conclude
+\[
+\sigma_i(H) = \sqrt{\lambda_i(PQ)}.
+\]
+In other words, the singular values of \(S^\top R\) are exactly the Hankel singular values.
+
+\subsubsection{Balanced subspaces and bi-orthogonality}
+
+From the SVD \(S^\top R = U_{\mathrm{BT}}\Sigma V_{\mathrm{BT}}^\top\), define
+\[
+V_{\mathrm{b}} := R\, V_{\mathrm{BT}}\, \Sigma^{-1/2},\qquad
+W_{\mathrm{b}} := S\, U_{\mathrm{BT}}\, \Sigma^{-1/2}.
+\]
+These are \(n\times n\) matrices in the exact/full case. Their columns define balancing trial and test directions in the original coordinates.
+
+They satisfy the bi-orthogonality relation
+\[
+W_{\mathrm{b}}^\top V_{\mathrm{b}} = I_n.
+\]
+Indeed,
+\[
+W_{\mathrm{b}}^\top V_{\mathrm{b}}
+= \Sigma^{-1/2} U_{\mathrm{BT}}^\top S^\top R V_{\mathrm{BT}} \Sigma^{-1/2}
+= \Sigma^{-1/2} U_{\mathrm{BT}}^\top (U_{\mathrm{BT}}\Sigma V_{\mathrm{BT}}^\top) V_{\mathrm{BT}} \Sigma^{-1/2}
+= I_n.
+\]
+
+The pair \((V_{\mathrm{b}},W_{\mathrm{b}})\) provides an equivalent two-sided coordinate map:
+\[
+z = W_{\mathrm{b}}^\top x,\qquad x = V_{\mathrm{b}} z,
+\]
+which is consistent because \(W_{\mathrm{b}}^\top V_{\mathrm{b}}=I_n\).
+This realizes the same idea as \(x=Tz\): it produces balanced coordinates and therefore the same Hankel singular values \(\sigma_i\).
+
+\subsubsection{Square-root balanced truncation ROM operators}
+
+To form a reduced model, we truncate the balanced coordinates by retaining only the first $r$ balanced directions.
+Let $V_{b,r}$ and $W_{b,r}$ denote the first $r$ columns of $V_b$ and $W_b$, respectively, and set
+\[
+V_{\mathrm{trial}} := V_{b,r}, \qquad W_{\mathrm{test}} := W_{b,r}.
+\]
+Then
+\[
+W_{b,r}^\top V_{b,r} = I_r,
+\]
+and the order-$r$ reduced operators are obtained by (based on Section~2)
+\[
+A_r = W_{b,r}^\top A V_{b,r},\qquad
+B_r = W_{b,r}^\top B,\qquad
+C_r = C V_{b,r},\qquad
+D_r = D.
+\]
+Equivalently, these operators match the balanced-coordinate truncation that keeps $z_1\in\R^r$ and discards $z_2\in\R^{n-r}$,
+yielding the block formulas $A_r=A_{11}$, $B_r=B_1$, $C_r=C_1$, and $D_r=D$ from the balanced realization.
+
+
+\subsubsection{Forming the order-\(r\) ROM operators for square-root BT from scratch}
+
+In practice we do not compute the full \(n\times n\) matrices above. We only keep the \(r\)
+most important balanced directions corresponding to the largest Hankel singular values.
+
+Let \(U_{\mathrm{BT},r}\in\R^{n\times r}\), \(V_{\mathrm{BT},r}\in\R^{n\times r}\), and \(\Sigma_{r}\in\R^{r\times r}\) denote the
+leading \(r\) singular vectors/values of \(H=S^\top R\):
+\[
+S^\top R \approx U_{\mathrm{BT},r}\, \Sigma_{r}\, V_{\mathrm{BT},r}^\top.
+\]
+Define the reduced balancing subspaces
+\[
+V_{\mathrm{trial}} = V_r := R\, V_{\mathrm{BT},r}\, \Sigma_{r}^{-1/2}\in\R^{n\times r},\qquad
+W_{\mathrm{test}} = W_r := S\, U_{\mathrm{BT},r}\, \Sigma_{r}^{-1/2}\in\R^{n\times r}.
+\]
+Then
+\[
+W_r^\top V_r = I_r,
+\]
+and the order-\(r\) ROM is obtained by the Petrov--Galerkin projection as stated in Section~2.
+\[
+A_r = W_r^\top A V_r,\qquad
+B_r = W_r^\top B,\qquad
+C_r = C V_r,\qquad
+D_r = D.
+\]
+
+\textbf{Preview of large-scale practice.}
+When \(n\) is extremely large, even exact factors \(R,S\in\R^{n\times n}\) are not formed.
+Instead one computes low-rank approximations \(R_l\in\R^{n\times k_c}\), \(S_l\in\R^{n\times k_o}\) with \(k_c,k_o\ll n\),
+and the same coupling/SVD construction is applied using the small \(k_o\times k_c\) matrix \(S_l^\top R_l\).
+(We will discuss these scalable implementations next.)
+
+
+\subsection{Low-rank square-root balanced truncation (large-scale version)}
+
+The discussion above assumed exact Gramians \(P,Q\in\R^{n\times n}\) and exact square-root factors
+\(P=RR^\top\), \(Q=SS^\top\) with \(R,S\in\R^{n\times n}\). This is conceptually helpful but not feasible when \(n\) is extremely large.
+In large-scale problems, the key observation is that we do \emph{not} need full \(n\times n\) Gramians,
+and we do \emph{not} need a full balancing transform. We only need:
+\begin{itemize}
+\item (approximate) low-rank factors \(R_l\in\R^{n\times k_c}\), \(S_l\in\R^{n\times k_o}\) with \(k_c,k_o\ll n\), and
+\item the dominant singular information of the small coupling matrix \(H_l = S_l^\top R_l\in\R^{k_o\times k_c}\).
+\end{itemize}
+This leads to a scalable version of square-root BT \cite{benner2015survey}.
+
+\subsubsection{Low-rank square-root factors of the Gramians}
+
+Instead of forming \(P\) and \(Q\), we seek low-rank approximations
+\[
+P \approx R_l R_l^\top,\qquad Q \approx S_l S_l^\top,
+\]
+where \(R_l\in\R^{n\times k_c}\), \(S_l\in\R^{n\times k_o}\) and \(k_c,k_o \ll n\). In many large-scale systems the input and output dimensions \(m,p\) are small,
+so \(BB^\top\) and \(C^\top C\) have low rank. In addition, the spectrum of the Gramians often decays,
+meaning \(P\) and \(Q\) are well-approximated by low-rank matrices. In that case, a modest \(k_c,k_o\) can capture
+the dominant controllability/observability directions.
+
+\subsubsection{Small coupling matrix and truncated SVD}
+
+Once \(R_l\) and \(S_l\) are available, define the coupling matrix
+\[
+H_l := S_l^\top R_l \in \R^{k_o\times k_c}.
+\]
+This matrix is \emph{small} when \(k_c,k_o\ll n\), even if \(n\) is enormous.
+Compute its SVD
+\[
+H_l = U_H \Sigma_H V_H^\top,
+\]
+and keep the leading \(r\) singular triplets \(U_{H,r},\Sigma_{H,r},V_{H,r}\).
+
+Interpretation: just as in the full-order derivation, the singular values of \(H\) approximate the leading Hankel singular values.
+Intuitively, \(R_l\) spans the dominant controllable directions, \(S_l\) spans the dominant observable directions,
+and \(S_l^\top R_l\) measures their overlap. If the low-rank factors are accurate enough, the leading singular values
+of \(H_l\) match the leading Hankel singular values of the original system.
+
+\subsubsection{Low-rank square-root balanced truncation ROM operators}
+
+Define the reduced trial/test bases
+\[
+V_{\mathrm{trial}} = V_{l,r} := R_l\, V_{H,r}\, \Sigma_{H,r}^{-1/2}\in\R^{n\times r},\qquad
+W_{\mathrm{test}} = W_{l,r} := S_l\, U_{H,r}\, \Sigma_{H,r}^{-1/2}\in\R^{n\times r}.
+\]
+Then \(W_{l,r}^\top V_{l,r} = I_r\) (assuming \(\Sigma_{H,r}\) is nonsingular), and the ROM (based on Section~2) is
+\[
+A_r = W_{l,r}^\top A V_{l,r},\qquad
+B_r = W_{l,r}^\top B,\qquad
+C_r = C V_{l,r},\qquad
+D_r = D.
+\]
+
+
+In the next subsection, we describe the main families that compute the low-rank Gramian factors \(R_l\) and \(S_l\).
+
+
+\subsection{How low-rank factors are computed }
+
+There are dominant families used to create scalable BT:
+\begin{enumerate}
+\item \textbf{Alternating Direction Implicit (ADI)-type methods (especially Low-Rank ADI).}
+\item \textbf{Krylov-subspace methods (polynomial, extended, and rational Krylov).}
+\item \textbf{Simulation-based Gramian approximations (e.g., Balanced POD).}
+\end{enumerate}
+
+\subsubsection{Common goal}
+
+The three families below differ only in how the low-rank Gramian factors \(R_l\in\R^{n\times k_c}\) and \(S_l\in\R^{n\times k_o}\) are obtained.
+Once \(R_l\) and \(S_l\) are available, the remaining steps (forming \(H_l=S_l^\top R_l\), computing a truncated SVD, building \(V_{l,r},W_{l,r}\), and projecting to obtain \((A_r,B_r,C_r,D_r)\)) follow exactly the low-rank square-root BT construction described above.
+
+\subsubsection{LR-ADI methods}
+
+This subsection describes a standard large-scale Lyapunov solver used to compute low-rank factors of the Gramians \cite{penzl1999, liwhite2002}.
+Here, we describe a standard large-scale Lyapunov solver used to compute a low-rank controllability factor \(R_l\).
+The same method applied to the dual pair \((A^\top, C^\top)\) produces the observability factor \(S_l\). Define the Lyapunov residual operator
+\[
+\mathcal{R}(X) := A X + X A^\top + B B^\top.
+\]
+LR-ADI constructs iterates \(X_j = R_j R_j^\top\) such that the residual remains factorizable:
+\[
+\mathcal{R}(X_j) = W_j W_j^\top,
+\]
+where \(W_j\in\R^{n\times m}\) has only \(m\) columns. This avoids forming any dense \(n\times n\) residual.
+
+\textbf{Initialization.}
+Choose
+\[
+X_0 := 0,\qquad R_0 := [\ ] \ \text{(empty)},\qquad W_0 := B.
+\]
+Then \(\mathcal{R}(X_0)=BB^\top=W_0W_0^\top\), so the residual form holds at \(j=0\).
+
+\textbf{One LR-ADI iteration.}
+For \(j=1,2,\ldots,J\), choose a shift \(p_j\in\mathbb{C}\) with \(\Re(p_j)<0\) and perform:
+\begin{enumerate}
+\item \textbf{Shifted solve.} Solve for \(V_j\in\mathbb{C} ^{n\times m}\):
+\[
+(A+p_j I)\,V_j = W_{j-1}.
+\]
+
+\item \textbf{Scaling.} Define the positive real scalar
+\[
+\gamma_j := \sqrt{-2\,\Re(p_j)} \in \R_{>0}.
+\]
+
+\item \textbf{Update the Gramian factor.} Append the new block:
+\[
+R_j := \big[\,R_{j-1}\ \ \gamma_j V_j\,\big].
+\]
+Define the current approximation
+\[
+X_j := R_j R_j^\top.
+\]
+ The derivations below are stated in a form that remains valid in complex shifts (please see Appendix~\ref{app:lradi_invariant_proof} for proof).
+
+\item \textbf{Update the residual factor.} Update
+\[
+W_j := W_{j-1} - 2\,\Re(p_j)\,V_j.
+\]
+\end{enumerate}
+
+Rank-\(m\) update structure for \(X_j\) would be:
+\[
+X_j = X_{j-1} + \gamma_j^2 V_j V_j^\top
+     = X_{j-1} + \big(-2\Re(p_j)\big)\,V_j V_j^\top.
+\]
+Since \(\Re(p_j)<0\), the coefficient \(-2\Re(p_j)>0\), so each iteration adds a positive semidefinite low-rank term.
+
+\textbf{Stopping and output.}
+A common stopping criterion monitors the residual factor:
+\[
+\|W_j\|_F \ \text{or}\ \|W_j\|_2 \ \text{is sufficiently small},
+\]
+because \(\mathcal{R}(X_j)=W_jW_j^\top\). After \(J\) iterations, set final low-rank factor \(R_l\) and \(P\) as
+\[
+R_l := R_J,\qquad P \approx R_l R_l^\top.
+\]
+
+\textbf{Observability factor via LR-ADI.}
+Apply the same iteration to the dual pair \((A^\top, C^\top)\) to obtain
+\[
+S_l\in\R^{n\times k_o},\qquad Q \approx S_l S_l^\top.
+\]
+
+\textbf{Notes on shift selection.}
+The performance of LR-ADI depends on the chosen shifts \(\{p_j\}\). In practice, shifts are selected to approximate spectral information of \(A\)
+(e.g., heuristic choices, adaptive strategies, or rational-approximation-based rules). The algorithm above is valid for any shifts with \(\Re(p_j)<0\).
+
+
+
+\subsubsection{Krylov-subspace methods}
+
+This subsection describes projection-based large-scale Lyapunov solvers \cite{jaimoukha1994,simoncini2007,druskin2011analysis}.
+The main idea is to approximate a Gramian inside a low-dimensional subspace spanned by a Krylov basis, and then solve a small projected Lyapunov equation. We seek
+\[
+P \approx P_k := V Y V^\top,
+\]
+where \(V\in\R^{n\times k}\) has orthonormal columns \((V^\top V=I_k)\), \(k\ll n\), and \(Y\in\R^{k\times k}\) is a small matrix to be determined.
+
+\textbf{Galerkin condition.}
+Using the residual operator
+\[
+\mathcal{R}(X) := A X + X A^\top + B B^\top,
+\]
+we enforce
+\[
+V^\top \mathcal{R}(P_k) V = 0.
+\]
+This yields a reduced Lyapunov equation for \(Y\) (derived in Appendix~\ref{app:krylov_derivation}):
+\[
+A_k Y + Y A_k^\top + B_k B_k^\top = 0,
+\]
+where
+\[
+A_k := V^\top A V \in \R^{k\times k}, \qquad B_k := V^\top B \in \R^{k\times m}.
+\]
+
+\textbf{Lifted low-rank factor.}
+Once \(Y\) is computed, form a square-root factorization \(Y=L L^\top\) (e.g., Cholesky if \(Y\succeq 0\)).
+Then
+\[
+P_k = V Y V^\top = (V L)(V L)^\top,
+\]
+and the lifted controllability factor is
+\[
+R_l := V L \in \R^{n\times k},
+\]
+so that \(P \approx R_l R_l^\top\).
+
+\textbf{How the basis \(V\) is constructed (Krylov families).}
+The approximation quality depends on the choice of \(V\). Common Krylov subspaces include:
+\begin{itemize}
+\item \textbf{Polynomial Krylov (block Krylov).}
+\[
+\mathcal{K}_k(A,B) := \mathrm{span}\{B,\ AB,\ A^2B,\ \ldots,\ A^{k-1}B\}.
+\]
+\item \textbf{Extended Krylov.}
+\[
+\mathcal{EK}_k(A,B) := \mathrm{span}\{B,\ A^{-1}B,\ AB,\ A^{-2}B,\ \ldots\},
+\]
+which requires solving linear systems with \(A\).
+\item \textbf{Rational Krylov.}
+\[
+\mathcal{RK}_k(A,B;\{\xi_i\}) := \mathrm{span}\{B,\ (A-\xi_1 I)^{-1}B,\ \ldots,\ (A-\xi_{k-1} I)^{-1}B\},
+\]
+which requires solving shifted linear systems. The shifts \(\{\xi_i\}\) are chosen to improve approximation quality.
+\end{itemize}
+
+\textbf{Observability factor via projection.}
+Applying the same projection method to the dual pair \((A^\top, C^\top)\) produces
+\[
+S_l\in\R^{n\times k_o},\qquad Q \approx S_l S_l^\top,
+\]
+with the basis and reduced Lyapunov equation built from \((A^\top,C^\top)\) analogously.
+
+\subsubsection{Simulation-based methods (Balanced POD / BPOD)}
+
+Balanced Proper Orthogonal Decomposition (BPOD) is a simulation-based way to approximate balanced truncation when solving large Lyapunov equations is impractical.
+Instead of computing the Gramians \(P\) and \(Q\) (or their low-rank factors) by a direct Lyapunov solver, BPOD builds \emph{data-driven} low-rank factors by collecting impulse-response snapshots \cite{willcoxperaire2001balancedpod, rowley2005}.
+
+BPOD proceeds in two snapshot stages:
+\begin{itemize}
+\item \textbf{Forward snapshots (controllability information).}
+Simulate the forward system with impulse inputs in each input channel and record the resulting state trajectories at selected times.
+Stacking these snapshots produces a matrix \(R_l\) whose column space approximates the dominant controllable directions, and \(R_lR_l^\top\) approximates the controllability Gramian \(P\).
+
+\item \textbf{Adjoint snapshots (observability information).}
+Simulate an adjoint (dual) system with impulse inputs in each output channel and record the adjoint state trajectories at selected times.
+Stacking these snapshots produces a matrix \(S_l\) whose column space approximates the dominant observable directions, and \(S_lS_l^\top\) approximates the observability Gramian \(Q\).
+\end{itemize}
+
+After building \(R_l\) and \(S_l\), BPOD follows the same low-rank square-root balanced truncation pipeline:
+it forms the coupling matrix \(H_l=S_l^\top R_l\), computes a truncated SVD of \(H_l\), and constructs trial/test bases.
+These bases are then used in the Petrov--Galerkin projection formulas to form the reduced model \((A_r,B_r,C_r,D_r)\).
+
+In summary, BPOD replaces \emph{Lyapunov solves} with \emph{forward and adjoint simulations}, and then uses the same coupling/SVD step as low-rank balanced truncation to identify directions that are simultaneously important for controllability and observability.
+
+\appendix
+\section{LR-ADI residual factor invariant (proof)}
+\label{app:lradi_invariant_proof}
+
+This appendix proves the LR-ADI invariant \(\mathcal{R}(X_j)=W_jW_j^\top\).
+For clarity, we present the derivation in the complex-shift setting.
+
+Let the Lyapunov residual operator be
+\[
+\mathcal{R}(X) := A X + X A^\top + B B^\top.
+\]
+Assume \(X_{j-1}=R_{j-1}R_{j-1}^\top\) satisfies
+\[
+\mathcal{R}(X_{j-1})=W_{j-1}W_{j-1}^\top.
+\]
+Define \(V_j\) by the shifted solve \((A+p_jI)V_j=W_{j-1}\) and set \(\gamma_j^2=-2\Re(p_j)\).
+Then \(X_j=X_{j-1}+\gamma_j^2V_jV_j^\top\), so
+\begin{align*}
+\mathcal{R}(X_j)
+&= A\bigl(X_{j-1} + \gamma_j^2 V_j V_j^\top\bigr)
++ \bigl(X_{j-1} + \gamma_j^2 V_j V_j^\top\bigr)A^\top
++ BB^\top \\
+&= \bigl(AX_{j-1} + X_{j-1}A^\top + BB^\top\bigr)
++ A\bigl(\gamma_j^2 V_j V_j^\top\bigr)
++ \bigl(\gamma_j^2 V_j V_j^\top\bigr)A^\top \\
+&=\mathcal{R}(X_{j-1}) + A(\gamma_j^2V_jV_j^\top)+(\gamma_j^2V_jV_j^\top)A^\top\\
+&= W_{j-1}W_{j-1}^\top + \gamma_j^2\big(AV_jV_j^\top+V_jV_j^\top A^\top\big).
+\end{align*}
+From \((A+p_jI)V_j=W_{j-1}\) we have \(AV_j=W_{j-1}-p_jV_j\), hence
+\[
+AV_jV_j^\top = W_{j-1}V_j^\top - p_jV_jV_j^\top.
+\]
+Similarly,
+\[
+V_jV_j^\top A^\top = V_j(AV_j)^\top = V_jW_{j-1}^\top - \bar{p}_jV_jV_j^\top.
+\]
+Therefore
+\begin{equation*}
+AV_jV_j^\top+V_jV_j^\top A^\top
+= \big(W_{j-1}V_j^\top+V_jW_{j-1}^\top\big) - (p_j+\bar{p}_j)V_jV_j^\top.
+\end{equation*}
+Since \(p_j+\bar{p}_j=2\Re(p_j)\) and \(\gamma_j^2=-2\Re(p_j)\), substituting it into residual gives
+\begin{align*}
+\mathcal{R}(X_j)
+&= W_{j-1}W_{j-1}^\top
+-2\Re(p_j)\big(W_{j-1}V_j^\top+V_jW_{j-1}^\top\big)
++4\Re(p_j)^2V_jV_j^\top.
+\end{align*}
+Using the LR-ADI residual update \(W_j=W_{j-1}-2\Re(p_j)V_j\), we compute
+\begin{align*}
+W_jW_j^\top
+&= (W_{j-1}-2\Re(p_j)V_j)(W_{j-1}-2\Re(p_j)V_j)^\top \\
+&= W_{j-1}W_{j-1}^\top
+-2\Re(p_j)\big(W_{j-1}V_j^\top+V_jW_{j-1}^\top\big)
++4\Re(p_j)^2V_jV_j^\top.
+\end{align*}
+Comparing the two above equations yields \(\mathcal{R}(X_j)=W_jW_j^\top\), completing the induction.
+
+\section{Projection highlights for Lyapunov equations (derivation)}
+\label{app:krylov_derivation}
+
+This appendix derives the projected Lyapunov equation and the lifted factor form.
+
+Start from the approximation \(P_k = V Y V^\top\) with \(V^\top V=I_k\). The residual is
+\[
+R_k := \mathcal{R}(P_k) = A(VYV^\top) + (VYV^\top)A^\top + BB^\top.
+\]
+The Galerkin condition enforces
+\[
+V^\top R_k V = 0.
+\]
+Compute
+\begin{align*}
+V^\top R_k V
+&= V^\top A(VYV^\top)V + V^\top (VYV^\top)A^\top V + V^\top BB^\top V \\
+&= (V^\top A V)\,Y + Y\,(V^\top A V)^\top + (V^\top B)(V^\top B)^\top.
+\end{align*}
+Define \(A_k:=V^\top A V\) and \(B_k:=V^\top B\). Then \(V^\top R_k V=0\) is equivalent to
+\[
+A_k Y + Y A_k^\top + B_k B_k^\top = 0,
+\]
+which is the reduced Lyapunov equation.
+
+To obtain a low-rank factor, factor \(Y=L L^\top\) (e.g., Cholesky when \(Y\succeq 0\)). Then
+\[
+P_k = V Y V^\top = V(L L^\top)V^\top = (V L)(V L)^\top.
+\]
+Thus the lifted factor \(R_l:=V L\) satisfies \(P \approx P_k = R_l R_l^\top\).
+
+
+\bibliographystyle{unsrt}
+\bibliography{biblio_Jan_19_2026}
+
+\end{document}

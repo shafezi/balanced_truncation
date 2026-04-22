@@ -1,0 +1,524 @@
+\documentclass[11pt,fleqn]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{mathtools}
+\usepackage{amssymb,amsfonts}
+
+\usepackage{bm}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{xcolor}
+\usepackage{caption}
+
+\setlength{\parindent}{0pt}
+
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ip}[2]{\left\langle #1,#2\right\rangle}
+\newcommand{\tr}{\operatorname{Tr}}
+\newcommand{\normF}[1]{\left\|#1\right\|_{F}}
+
+
+\definecolor{TermFit}{RGB}{0,102,204}   % blue
+\definecolor{TermPLin}{RGB}{204,0,0}    % red
+\definecolor{TermPQuad}{RGB}{255,128,0} % orange
+\definecolor{TermQLin}{RGB}{0,153,0}    % green
+\definecolor{TermQQuad}{RGB}{153,0,153} % purple
+\definecolor{TermBal}{RGB}{0,128,128}   % teal (balancing terms)
+
+\newcommand{\fBal}{\textcolor{TermBal}{f_{\mathrm{bal}}}}
+\newcommand{\fDiagP}{\textcolor{TermBal}{f_{\mathrm{diag},P}}}
+\newcommand{\fDiagQ}{\textcolor{TermBal}{f_{\mathrm{diag},Q}}}
+\newcommand{\fMatch}{\textcolor{TermBal}{f_{\mathrm{match}}}}
+\newcommand{\fBiorth}{\textcolor{TermBal}{f_{\mathrm{biorth}}}}
+\newcommand{\fPQuad}{\textcolor{TermPQuad}{f_{P,\mathrm{quad}}}}
+\newcommand{\fQQuad}{\textcolor{TermQQuad}{f_{Q,\mathrm{quad}}}}
+
+
+
+\title{Balanced Penalty Formulation for Low-Rank Balanced Truncation}
+\author{Shayesteh Hafezi}
+\date{}
+
+\begin{document}
+\maketitle
+
+
+\section{Motivation}
+
+In the previous formulations, the penalty method optimizes the Gramian factors
+$R\in\R^{n\times k_c}$ and $S\in\R^{n\times k_o}$ (with $P\approx RR^\top$, $Q\approx SS^\top$),
+while the ROM projection bases $U,W\in\R^{n\times r}$ are computed analytically by solving
+\[
+\min_{U,W}\;\normF{UW^\top - R(R^\top S)S^\top}^2.
+\]
+This closed-form solution yields a rank-$r$ approximation of the Gramian product $PQ$
+with $\sigma^{+1/2}$ scaling.
+
+However, balanced truncation requires bases with $\sigma^{-1/2}$ scaling (from the
+cross-Gramian SVD). Numerical experiments confirm that the Gramian factors $R,S$
+produced by the penalty method are accurate (the standard BT pipeline applied to
+penalty $R,S$ matches ADI BT exactly), but the analytically computed $U,W$ yield
+a suboptimal ROM (approximately 1.5x worse in transfer function error).
+
+\textbf{This document develops a new formulation} in which $U$ and $W$ are treated
+as optimization variables alongside $R$ and $S$, with a \emph{balancing objective}
+that enforces the structural conditions of balanced truncation.
+
+
+\section{Balancing property in balanced truncation}
+
+In classical balanced truncation, the projection bases $U$ (trial) and $W$ (test)
+satisfy three structural conditions:
+\begin{equation}\label{eq:bt_conditions}
+W^\top (RR^\top) W = \Sigma,
+\qquad
+U^\top (SS^\top) U = \Sigma,
+\qquad
+W^\top U = I_r,
+\end{equation}
+where $\Sigma = \mathrm{diag}(\sigma_1,\ldots,\sigma_r)$ contains the Hankel singular values.
+These conditions state that:
+\begin{itemize}
+\item the projected controllability Gramian $W^\top P W$ is diagonal,
+\item the projected observability Gramian $U^\top Q U$ is diagonal,
+\item both projected Gramians are equal (to $\Sigma$), and
+\item the bases are biorthogonal.
+\end{itemize}
+The diagonal matrix $\Sigma$ is not prescribed---it emerges from the optimization.
+
+
+\section{The balancing objective}
+
+We introduce small intermediate matrices to avoid forming $n\times n$ products.
+Define
+\begin{equation}\label{eq:intermediates}
+H_W := R^\top W \in\R^{k_c\times r},
+\qquad
+H_U := S^\top U \in\R^{k_o\times r},
+\end{equation}
+so that the projected Gramians are
+\[
+G_P := W^\top(RR^\top)W = H_W^\top H_W \in\R^{r\times r},
+\qquad
+G_Q := U^\top(SS^\top)U = H_U^\top H_U \in\R^{r\times r}.
+\]
+
+The balancing objective consists of four terms:
+\begin{equation}\label{eq:fbal}
+\fBal = \fDiagP + \fDiagQ + \fMatch + \fBiorth,
+\end{equation}
+where
+\[
+\fDiagP := \normF{\mathrm{offdiag}(G_P)}^2,
+\qquad
+\fDiagQ := \normF{\mathrm{offdiag}(G_Q)}^2,
+\]
+\[
+\fMatch := \normF{G_P - G_Q}^2,
+\qquad
+\fBiorth := \normF{W^\top U - I_r}^2.
+\]
+Here $\mathrm{offdiag}(M) := M - \mathrm{diag}(\mathrm{diag}(M))$ zeros out the diagonal.
+
+When $\fBal = 0$, conditions \eqref{eq:bt_conditions} are satisfied
+(with $\Sigma$ equal to the common diagonal of $G_P = G_Q$).
+
+\section{Full objective}
+
+The full optimization problem uses alternating optimization.
+For the $R,S$ sub-problem (Lyapunov feasibility):
+\[
+\min_{R,S}\;
+\frac{\rho_P}{2}\normF{\mathcal{R}_P(R)}^2
++ \frac{\rho_Q}{2}\normF{\mathcal{R}_Q(S)}^2.
+\]
+For the $U,W$ sub-problem (balancing):
+\begin{equation}\label{eq:full_obj}
+\min_{U,W}\;
+\mu\,\fBal(R,S,U,W),
+\end{equation}
+where the Lyapunov residuals are
+\[
+\mathcal{R}_P(R) = A(RR^\top) + (RR^\top)A^\top + BB^\top,
+\qquad
+\mathcal{R}_Q(S) = A^\top(SS^\top) + (SS^\top)A + C^\top C.
+\]
+The penalty weights $\rho_P,\rho_Q > 0$ are increased during optimization
+to drive the Lyapunov residuals to zero, while $\mu > 0$ weights the
+balancing objective.
+
+Alternating optimization decouples the two sub-problems: $R,S$ receive only
+Lyapunov gradients, while $U,W$ receive balancing and trace gradients.
+This avoids gradient inconsistency that would arise from a joint L-BFGS.
+
+
+\section{Termwise expansions of $\fBal$}
+
+We use the Frobenius inner product $\ip{X}{Y}=\tr(X^\top Y)$ and norm
+$\normF{X}^2 = \ip{X}{X}$ throughout.
+
+Define the auxiliary matrices:
+\[
+D_P := \mathrm{offdiag}(G_P),
+\qquad
+D_Q := \mathrm{offdiag}(G_Q),
+\qquad
+\Delta := G_P - G_Q,
+\qquad
+E := W^\top U - I_r.
+\]
+Note that $G_P$, $G_Q$, $D_P$, $D_Q$, $\Delta$, and $E$ are all $r\times r$ matrices.
+Also, $G_P$ and $G_Q$ are symmetric (since $G_P = H_W^\top H_W$), so $D_P = D_P^\top$ and $D_Q = D_Q^\top$.
+
+
+\subsection{$\fDiagP$ expansion}
+
+\[
+\begin{aligned}
+\fDiagP
+&= \normF{\mathrm{offdiag}(G_P)}^2
+= \normF{D_P}^2
+= \tr(D_P^\top D_P)
+= \tr(D_P^2).
+\end{aligned}
+\]
+Since $G_P = H_W^\top H_W$ with $H_W = R^\top W$, this involves only the small
+$k_c\times r$ matrix $H_W$.
+
+
+\subsection{$\fDiagQ$ expansion}
+
+By symmetry with $\fDiagP$:
+\[
+\fDiagQ = \normF{D_Q}^2 = \tr(D_Q^2).
+\]
+
+
+\subsection{$\fMatch$ expansion}
+
+\[
+\fMatch = \normF{G_P - G_Q}^2 = \normF{\Delta}^2 = \tr(\Delta^2).
+\]
+
+
+\subsection{$\fBiorth$ expansion}
+
+\[
+\fBiorth = \normF{W^\top U - I_r}^2 = \normF{E}^2 = \tr(E^\top E).
+\]
+
+
+\section{Gradient derivations}
+
+We derive the gradient of $\fBal$ with respect to each of the four variables
+$U$, $W$, $R$, $S$. The Lyapunov penalty gradients $\partial\fPQuad/\partial R$
+and $\partial\fQQuad/\partial S$ are identical to the previous formulation and are
+not re-derived here.
+
+
+\subsection{Gradient of $\fDiagP$ with respect to $W$}
+
+We have $\fDiagP = \normF{D_P}^2$ where $D_P = \mathrm{offdiag}(H_W^\top H_W)$
+and $H_W = R^\top W$.
+
+Consider the differential:
+\[
+\mathrm{d}\fDiagP = 2\,\tr\!\big(D_P^\top\,\mathrm{offdiag}(\mathrm{d}G_P)\big)
+= 2\,\tr\!\big(D_P^\top\,\mathrm{d}G_P\big),
+\]
+where the last equality holds because $D_P$ is off-diagonal, so the diagonal
+part of $\mathrm{d}G_P$ contributes zero to the trace.
+
+Since $G_P = H_W^\top H_W$:
+\[
+\mathrm{d}G_P = \mathrm{d}H_W^\top\,H_W + H_W^\top\,\mathrm{d}H_W.
+\]
+Substituting and using $D_P = D_P^\top$:
+\[
+\mathrm{d}\fDiagP
+= 2\,\tr\!\big(D_P\,\mathrm{d}H_W^\top\,H_W\big)
++ 2\,\tr\!\big(D_P\,H_W^\top\,\mathrm{d}H_W\big)
+= 4\,\tr\!\big(D_P\,H_W^\top\,\mathrm{d}H_W\big),
+\]
+using the cyclic property and $D_P = D_P^\top$.
+Hence $\partial\fDiagP/\partial H_W = 4\,H_W\,D_P$.
+
+Since $H_W = R^\top W$, we have $\mathrm{d}H_W = R^\top\,\mathrm{d}W + \mathrm{d}R^\top\,W$:
+\[
+\begin{aligned}
+\mathrm{d}\fDiagP
+&= 4\,\tr\!\big(D_P\,H_W^\top\,(R^\top\,\mathrm{d}W + \mathrm{d}R^\top\,W)\big) \\
+&= 4\,\tr\!\big(D_P\,H_W^\top\,R^\top\,\mathrm{d}W\big)
+ + 4\,\tr\!\big(D_P\,H_W^\top\,\mathrm{d}R^\top\,W\big).
+\end{aligned}
+\]
+
+For the first term, using $\tr(AB) = \ip{B^\top}{A}$:
+\[
+4\,\tr\!\big(D_P\,H_W^\top R^\top\,\mathrm{d}W\big)
+= 4\,\tr\!\big((R\,H_W\,D_P)^\top\,\mathrm{d}W\big),
+\]
+giving
+\[
+\boxed{\frac{\partial \fDiagP}{\partial W} = 4\,R\,H_W\,D_P.}
+\]
+
+For the second term:
+\[
+4\,\tr\!\big(W\,D_P\,H_W^\top\,\mathrm{d}R^\top\big)
+= 4\,\tr\!\big((W\,D_P\,H_W^\top)^\top\,\mathrm{d}R\big),
+\]
+giving
+\[
+\boxed{\frac{\partial \fDiagP}{\partial R} = 4\,W\,D_P\,H_W^\top.}
+\]
+
+And clearly:
+\[
+\frac{\partial \fDiagP}{\partial U} = 0,
+\qquad
+\frac{\partial \fDiagP}{\partial S} = 0.
+\]
+
+
+\subsection{Gradient of $\fDiagQ$ with respect to $U$}
+
+By symmetry with $\fDiagP$ (replacing $R\to S$, $W\to U$, $H_W\to H_U$, $D_P\to D_Q$):
+\[
+\boxed{\frac{\partial \fDiagQ}{\partial U} = 4\,S\,H_U\,D_Q,}
+\qquad
+\boxed{\frac{\partial \fDiagQ}{\partial S} = 4\,U\,D_Q\,H_U^\top,}
+\]
+\[
+\frac{\partial \fDiagQ}{\partial W} = 0,
+\qquad
+\frac{\partial \fDiagQ}{\partial R} = 0.
+\]
+
+
+\subsection{Gradient of $\fMatch$}
+
+We have $\fMatch = \normF{\Delta}^2$ where $\Delta = G_P - G_Q$,
+$G_P = H_W^\top H_W$, $G_Q = H_U^\top H_U$.
+
+The differential is:
+\[
+\mathrm{d}\fMatch = 2\,\tr\!\big(\Delta^\top\,\mathrm{d}\Delta\big)
+= 2\,\tr\!\big(\Delta^\top\,(\mathrm{d}G_P - \mathrm{d}G_Q)\big).
+\]
+
+By the same chain rule as before (using $\Delta = \Delta^\top$):
+\[
+\frac{\partial \fMatch}{\partial H_W} = 4\,H_W\,\Delta,
+\qquad
+\frac{\partial \fMatch}{\partial H_U} = -4\,H_U\,\Delta.
+\]
+
+Propagating through $H_W = R^\top W$ and $H_U = S^\top U$:
+\[
+\boxed{\frac{\partial \fMatch}{\partial W} = 4\,R\,H_W\,\Delta,}
+\qquad
+\boxed{\frac{\partial \fMatch}{\partial R} = 4\,W\,\Delta\,H_W^\top,}
+\]
+\[
+\boxed{\frac{\partial \fMatch}{\partial U} = -4\,S\,H_U\,\Delta,}
+\qquad
+\boxed{\frac{\partial \fMatch}{\partial S} = -4\,U\,\Delta\,H_U^\top.}
+\]
+
+
+\subsection{Gradient of $\fBiorth$}
+
+We have $\fBiorth = \normF{E}^2$ where $E = W^\top U - I_r$.
+
+The differential is:
+\[
+\mathrm{d}\fBiorth = 2\,\tr\!\big(E^\top\,\mathrm{d}(W^\top U)\big)
+= 2\,\tr\!\big(E^\top\,(\mathrm{d}W^\top\,U + W^\top\,\mathrm{d}U)\big).
+\]
+
+For the $W$ gradient:
+\[
+2\,\tr\!\big(E^\top\,\mathrm{d}W^\top\,U\big)
+= 2\,\tr\!\big(U\,E^\top\,\mathrm{d}W^\top\big)
+= 2\,\tr\!\big((U\,E^\top)^\top\,\mathrm{d}W\big),
+\]
+giving
+\[
+\boxed{\frac{\partial \fBiorth}{\partial W} = 2\,U\,E^\top.}
+\]
+
+For the $U$ gradient:
+\[
+2\,\tr\!\big(E^\top\,W^\top\,\mathrm{d}U\big)
+= 2\,\tr\!\big((W\,E)^\top\,\mathrm{d}U\big),
+\]
+giving
+\[
+\boxed{\frac{\partial \fBiorth}{\partial U} = 2\,W\,E.}
+\]
+
+And:
+\[
+\frac{\partial \fBiorth}{\partial R} = 0,
+\qquad
+\frac{\partial \fBiorth}{\partial S} = 0.
+\]
+
+
+\subsection{Combined gradients of $\fBal$}
+
+Summing the contributions from all four terms:
+
+\begin{equation}\label{eq:grad_U}
+\boxed{
+\frac{\partial \fBal}{\partial U}
+= 4\,S\,H_U\,(D_Q - \Delta) + 2\,W\,E.
+}
+\end{equation}
+
+\begin{equation}\label{eq:grad_W}
+\boxed{
+\frac{\partial \fBal}{\partial W}
+= 4\,R\,H_W\,(D_P + \Delta) + 2\,U\,E^\top.
+}
+\end{equation}
+
+\begin{equation}\label{eq:grad_R}
+\boxed{
+\frac{\partial \fBal}{\partial R}
+= 4\,W\,(D_P + \Delta)\,H_W^\top.
+}
+\end{equation}
+
+\begin{equation}\label{eq:grad_S}
+\boxed{
+\frac{\partial \fBal}{\partial S}
+= 4\,U\,(D_Q - \Delta)\,H_U^\top.
+}
+\end{equation}
+
+
+\subsection{Full gradients (alternating optimization)}
+
+In the alternating scheme, each sub-problem has its own consistent gradients.
+
+\textbf{$R,S$ sub-problem} (Lyapunov only):
+\[
+\frac{\partial \mathcal{J}_{RS}}{\partial R}
+= \frac{\partial \fPQuad}{\partial R},
+\qquad
+\frac{\partial \mathcal{J}_{RS}}{\partial S}
+= \frac{\partial \fQQuad}{\partial S}.
+\]
+
+\textbf{$U,W$ sub-problem} (balancing + trace):
+\[
+\boxed{
+\frac{\partial \mathcal{J}_{UW}}{\partial U}
+= \mu\,\frac{\partial \fBal}{\partial U}
+= 4\mu\,S\,H_U\,(D_Q - \Delta) + 2\mu\,W\,E,
+}
+\]
+\[
+\boxed{
+\frac{\partial \mathcal{J}_{UW}}{\partial W}
+= \mu\,\frac{\partial \fBal}{\partial W}
+= 4\mu\,R\,H_W\,(D_P + \Delta) + 2\mu\,U\,E^\top.
+}
+\]
+The $R,S$ gradients exclude the balancing terms to avoid destabilizing the
+Lyapunov solution. The $U,W$ gradients enforce the balancing structural conditions.
+
+
+\section{Algorithm}
+
+\begin{algorithm}[H]
+\caption{Balanced penalty method with alternating optimization}
+\label{alg:balanced_penalty}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} $A\in\R^{n\times n}$ (Hurwitz), $B\in\R^{n\times m}$, $C\in\R^{p\times n}$.
+Choose ranks $r,k_c,k_o\ll n$.
+
+\STATE \textbf{Parameters:} penalty weights $\rho_P^0,\rho_Q^0>0$, balancing weight $\mu>0$,
+growth factor $\gamma>1$, L-BFGS memory $m$,
+inner iterations $M_{RS}$, $M_{UW}$, tolerances $\varepsilon_P,\varepsilon_Q$.
+
+\STATE \textbf{Initialize:}
+$R^0\in\R^{n\times k_c}$, $S^0\in\R^{n\times k_o}$, $U^0,W^0\in\R^{n\times r}$
+(e.g., $U^0 = R^0 C_U$, $W^0 = S^0 C_W$ for random $C_U\in\R^{k_c\times r}$, $C_W\in\R^{k_o\times r}$).
+
+\STATE Set $\rho_P\leftarrow\rho_P^0$, $\rho_Q\leftarrow\rho_Q^0$.
+
+\FOR{$\ell = 0,1,2,\ldots,K-1$}
+
+  \STATE \textbf{Step 1: optimize $R,S$ (Lyapunov, $U,W$ fixed):}
+  Run $M_{RS}$ L-BFGS-B iterations on
+  \[
+  \min_{R,S}\;\frac{\rho_P}{2}\normF{\mathcal{R}_P(R)}^2
+  + \frac{\rho_Q}{2}\normF{\mathcal{R}_Q(S)}^2.
+  \]
+
+  \STATE \textbf{Step 2: optimize $U,W$ (balancing, $R,S$ fixed):}
+  Run $M_{UW}$ L-BFGS-B iterations on
+  \[
+  \min_{U,W}\;\mu\,\fBal(R,S,U,W).
+  \]
+
+  \STATE \textbf{Penalty update:}
+  $\rho_P \leftarrow \gamma\rho_P,\qquad \rho_Q \leftarrow \gamma\rho_Q.$
+
+  \STATE \textbf{Stopping check:} stop if
+  $\normF{\mathcal{R}_P(R)}\le\varepsilon_P$ and $\normF{\mathcal{R}_Q(S)}\le\varepsilon_Q$.
+
+\ENDFOR
+
+\STATE \textbf{Output:} $R\in\R^{n\times k_c}$, $S\in\R^{n\times k_o}$,
+$U\in\R^{n\times r}$, $W\in\R^{n\times r}$.
+Build ROM: $A_r = W^\top A U$, $B_r = W^\top B$, $C_r = CU$, $D_r = D$.
+\end{algorithmic}
+\end{algorithm}
+
+
+\section{Initialization via BT cross-Gramian SVD}\label{sec:init}
+
+Good initialization of $U^0,W^0$ is important because the biorthogonality
+constraint $W^\top U = I_r$ defines a manifold, and starting far from it can
+slow convergence.
+
+Given LR-ADI factors $Z_P$ and $Z_Q$ (possibly truncated to ranks $k_c,k_o$),
+we set $R^0 = Z_P$, $S^0 = Z_Q$ and compute $U^0,W^0$ via the standard BT
+cross-Gramian SVD:
+\begin{enumerate}
+\item Form the cross-Gramian: $H = S_0^\top R_0 \in\R^{k_o\times k_c}$.
+\item Truncated SVD: $H \approx U_H\,\Sigma_H\,V_H^\top$, keeping top $r$ singular values.
+\item Set:
+\[
+U^0 = R^0\,V_{H,r}\,\Sigma_{H,r}^{-1/2}\in\R^{n\times r},
+\qquad
+W^0 = S^0\,U_{H,r}\,\Sigma_{H,r}^{-1/2}\in\R^{n\times r}.
+\]
+\end{enumerate}
+By construction, $(W^0)^\top U^0 = I_r$ and the projected Gramians are already
+approximately diagonal, so $\fBal$ starts near zero.
+
+
+\section{Computational cost}
+
+All balancing-related computations involve only small matrices:
+\begin{itemize}
+\item $H_W = R^\top W$: $\mathcal{O}(n\,k_c\,r)$.
+\item $H_U = S^\top U$: $\mathcal{O}(n\,k_o\,r)$.
+\item $G_P, G_Q, D_P, D_Q, \Delta, E$: $\mathcal{O}(k\,r^2 + r^2)$.
+\item Each gradient (e.g., $4\,R\,H_W\,(D_P+\Delta)$): $\mathcal{O}(n\,k_c\,r)$ or $\mathcal{O}(n\,r^2)$.
+\end{itemize}
+Since $r \ll k_c, k_o \ll n$, the balancing gradients are cheaper than the
+Lyapunov penalty gradients, which cost $\mathcal{O}(n\,k^2)$ (dominated by
+sparse matrix--vector products $A R$ and $A^\top S$).
+
+The optimization vector grows from $n(k_c + k_o)$ to $n(k_c + k_o + 2r)$,
+a modest increase since $r \ll k$.
+
+
+\end{document}

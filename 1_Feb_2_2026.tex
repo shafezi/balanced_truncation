@@ -1,0 +1,1558 @@
+\documentclass[11pt,fleqn]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{mathtools}
+\usepackage{amssymb,amsfonts} 
+
+\usepackage{bm}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{xcolor}
+\usepackage{caption}
+
+\setlength{\parindent}{0pt}
+
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\ip}[2]{\left\langle #1,#2\right\rangle}
+\newcommand{\tr}{\operatorname{Tr}}
+\newcommand{\normF}[1]{\left\|#1\right\|_{F}}
+
+
+\definecolor{TermFit}{RGB}{0,102,204}   % blue 
+\definecolor{TermPLin}{RGB}{204,0,0}    % red
+\definecolor{TermPQuad}{RGB}{255,128,0} % orange
+\definecolor{TermQLin}{RGB}{0,153,0}    % green
+\definecolor{TermQQuad}{RGB}{153,0,153} % purple
+
+\newcommand{\fFit}{\textcolor{TermFit}{f_{\mathrm{fit}}}}
+\newcommand{\fPLin}{\textcolor{TermPLin}{f_{P,\mathrm{lin}}}}
+\newcommand{\fPQuad}{\textcolor{TermPQuad}{f_{P,\mathrm{quad}}}}
+\newcommand{\fQLin}{\textcolor{TermQLin}{f_{Q,\mathrm{lin}}}}
+\newcommand{\fQQuad}{\textcolor{TermQQuad}{f_{Q,\mathrm{quad}}}}
+
+
+
+\title{Augmented Lagrangian Formulation for Low-Rank Gramian Factors}
+\author{Shayesteh Hafezi}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Full-order model, reduced-order model, and motivation}
+
+
+\subsection{Full-order model (FOM)}
+We consider a (large-scale) linear time-invariant (LTI) dynamical system
+\begin{equation}\label{eq:lti}
+\dot{x}(t) = A x(t) + B u(t),
+\qquad
+y(t) = C x(t) + D u(t),
+\end{equation}
+where
+\[
+x(t)\in\R^n,\quad u(t)\in\R^m,\quad y(t)\in\R^p,
+\]
+and
+\[
+A\in\R^{n\times n}\ \text{(Hurwitz)},\qquad
+B\in\R^{n\times m},\qquad
+C\in\R^{p\times n},\qquad
+D\in\R^{p\times m}.
+\]
+When $n$ is very large, simulation and optimization tasks can be expensive. This motivates constructing a reduced-order model (ROM) of much smaller dimension.
+
+\subsection{Reduced-order model (ROM)}
+A ROM seeks matrices
+\[
+A_r\in\R^{r\times r},\qquad B_r\in\R^{r\times m},\qquad C_r\in\R^{p\times r},\qquad D_r\in\R^{p\times m},
+\qquad r\ll n,
+\]
+such that the reduced dynamics
+\[
+\dot{x}_r(t) = A_r x_r(t) + B_r u(t),\qquad y_r(t) = C_r x_r(t) + D_r u(t),
+\]
+approximate the input--output behavior of the full system \eqref{eq:lti}.
+
+\subsection{Projection-based ROM form (Petrov--Galerkin)}
+Many ROMs can be expressed by choosing a trial basis $V_{\mathrm{trial}}\in\R^{n\times r}$ and a test basis
+$W_{\mathrm{test}}\in\R^{n\times r}$ and approximating the state as
+\[
+x(t)\approx V_{\mathrm{trial}}\,x_r(t).
+\]
+Define the dynamical residual
+\[
+r(t) := \dot{x}(t) - A x(t) - Bu(t).
+\]
+Substituting the approximation gives
+\[
+r(t)\approx V_{\mathrm{trial}}\dot{x}_r(t) - A V_{\mathrm{trial}}x_r(t) - Bu(t).
+\]
+The Petrov--Galerkin condition enforces orthogonality of the residual to the test space:
+\[
+W_{\mathrm{test}}^\top r(t)=0.
+\]
+If $W_{\mathrm{test}}^\top V_{\mathrm{trial}}$ is invertible, this yields a reduced system with operators
+\begin{equation}\label{eq:proj_ops}
+A_r = (W_{\mathrm{test}}^\top V_{\mathrm{trial}})^{-1} W_{\mathrm{test}}^\top A V_{\mathrm{trial}},\qquad
+B_r = (W_{\mathrm{test}}^\top V_{\mathrm{trial}})^{-1} W_{\mathrm{test}}^\top B,\qquad
+C_r = C V_{\mathrm{trial}},\qquad
+D_r = D.
+\end{equation}
+Thus, once $V_{\mathrm{trial}}$ and $W_{\mathrm{test}}$ are chosen, the ROM operators are determined.
+
+\section{Balanced truncation viewpoint and the role of Gramians}
+
+This proposal focuses on an input--output-driven ROM construction: \emph{balanced truncation (BT)}.
+BT prioritizes state-space directions that are simultaneously
+\begin{itemize}
+\item easy to reach from the inputs (high controllability), and
+\item easy to observe at the outputs (high observability).
+\end{itemize}
+The central objects enabling BT are the controllability and observability Gramians, which for stable $A$ solve Lyapunov equations.
+
+\subsection{Gramians and Lyapunov equations}
+For stable $A$ and a minimal realization, the controllability and observability Gramians $P,Q\in\R^{n\times n}$ satisfy
+\begin{equation}\label{eq:lyap}
+A P + P A^\top + BB^\top = 0,
+\qquad
+A^\top Q + Q A + C^\top C = 0,
+\end{equation}
+with $P\succeq 0$, $Q\succeq 0$.
+
+\subsection{Square-root BT structure and the coupling matrix}
+Square-root BT works with Gramian factorizations
+\[
+P = RR^\top,\qquad Q = SS^\top,
+\]
+and introduces the coupling matrix
+\begin{equation}\label{eq:coupling}
+H := S^\top R.
+\end{equation}
+A key relationship used throughout square-root BT is that the singular values of $H$ are the Hankel singular values,
+and equivalently
+\[
+\sigma_i(H)=\sqrt{\lambda_i(PQ)}.
+\]
+In large-scale settings we avoid forming full $n\times n$ Gramians and instead seek low-rank factors $R$ and $S$.
+
+\section{Low-rank square-root BT and the ROM operators}
+
+\subsection{Low-rank Gramian factors}
+To obtain scalable approximations when $n$ is large, we represent the Gramians in low-rank factored form:
+\begin{equation}\label{eq:factored_gr}
+P \approx RR^\top,\qquad Q \approx SS^\top,
+\end{equation}
+where we choose low ranks $k_c,k_o\ll n$ and optimize over the factors
+\[
+R\in\R^{n\times k_c},
+\qquad
+S\in\R^{n\times k_o}.
+\]
+
+\subsection{The small coupling core and low-rank approximation of $PQ$}
+With low-rank factors, the coupling matrix \eqref{eq:coupling} becomes
+\[
+H = S^\top R \in \R^{k_o\times k_c},
+\]
+which is small when $k_c,k_o\ll n$.
+Using $P\approx RR^\top$ and $Q\approx SS^\top$, the product $PQ$ is approximated by
+\begin{equation}\label{eq:pq_approx}
+PQ \approx (RR^\top)(SS^\top) = R(R^\top S)S^\top = R H^\top S^\top \in \R^{n\times n}.
+\end{equation}
+
+\subsection{Low-rank square-root BT bases and the order-$r$ ROM}
+Compute a rank-$r$ truncated SVD of the small coupling matrix $H$:
+\[
+H \approx U_{H,r}\,\Sigma_{H,r}\,V_{H,r}^\top,
+\]
+where
+\[
+U_{H,r}\in\R^{k_o\times r},\qquad V_{H,r}\in\R^{k_c\times r},\qquad
+\Sigma_{H,r}=\mathrm{diag}(\sigma_1,\ldots,\sigma_r)\in\R^{r\times r}.
+\]
+Define the (square-root BT) trial and test bases
+\begin{equation}\label{eq:bt_bases}
+V_r := R\,V_{H,r}\,\Sigma_{H,r}^{-1/2}\in\R^{n\times r},\qquad
+W_r := S\,U_{H,r}\,\Sigma_{H,r}^{-1/2}\in\R^{n\times r}.
+\end{equation}
+Then (assuming $\Sigma_{H,r}$ is nonsingular) these satisfy the bi-orthogonality condition
+\[
+W_r^\top V_r = I_r.
+\]
+Using the Petrov--Galerkin projection formulas with $V_{\mathrm{trial}}=V_r$ and $W_{\mathrm{test}}=W_r$, the order-$r$ ROM operators are
+\begin{equation}\label{eq:bt_rom_ops}
+A_r = W_r^\top A V_r,\qquad
+B_r = W_r^\top B,\qquad
+C_r = C V_r,\qquad
+D_r = D.
+\end{equation}
+Equation \eqref{eq:bt_rom_ops} is the reduced model produced once suitable low-rank Gramian factors are available.
+
+\section{Proposed objective: compute $R,S$ efficiently via optimization}
+
+Balanced truncation (in the square-root, low-rank form above) reduces the ROM construction problem to computing low-rank factors
+$R$ and $S$ that are consistent with the Lyapunov equations \eqref{eq:lyap} and that yield a meaningful coupling matrix $H=S^\top R$.
+In this proposal, rather than prescribing a specific Lyapunov-solver pipeline, we set up an optimization problem that:
+\begin{itemize}
+\item enforces Lyapunov consistency of $RR^\top$ and $SS^\top$ through penalized Lyapunov residuals, and
+\item encourages a low-rank structure tied to the approximation of $PQ$ in \eqref{eq:pq_approx}.
+\end{itemize}
+After solving for these factors, we form $H=S^\top R$, compute the truncated SVD, construct $(V_r,W_r)$ in \eqref{eq:bt_bases},
+and finally build the ROM operators via \eqref{eq:bt_rom_ops}.
+The remainder of this document states the optimization formulation that targets $R$ and $S$ directly.
+
+
+\section{Optimization problem, constraints, and augmented Lagrangian}
+
+\subsection{Low-rank parameterizations (decision variables and dimensions)}
+We optimize over the low-rank Gramian factors
+\[
+R\in\R^{n\times k_c},\qquad S\in\R^{n\times k_o},
+\qquad k_c,k_o\ll n,
+\]
+and introduce a separate low-rank factorization for the fit term
+\[
+U\in\R^{n\times r},\qquad
+W\in\R^{n\times r},\qquad
+UW^\top\in\R^{n\times n}\ \text{(rank $\le r$)},\qquad r\ll n.
+\]
+
+\subsection{Lyapunov residuals (constraints)}
+We define the Lyapunov residual operators in factored form:
+\begin{equation}\label{eq:residuals}
+\begin{aligned}
+\mathcal{R}_P(R) &:= A(RR^\top) + (RR^\top)A^\top + BB^\top \in \R^{n\times n},\\
+\mathcal{R}_Q(S) &:= A^\top(SS^\top) + (SS^\top)A + C^\top C \in \R^{n\times n}.
+\end{aligned}
+\end{equation}
+
+\subsection{Primal constrained optimization problem}
+We define the low-rank fit mismatch
+\[
+E(U,W,R,S) := UW^\top - R(R^\top S)S^\top \in \R^{n\times n},
+\]
+and the optimization problem becomes:
+\[
+\begin{aligned}
+\min_{U,W,R,S}\quad & \|E(U,W,R,S)\|_F^2\\
+\text{s.t.}\quad & \mathcal{R}_P(R)=0,\\
+& \mathcal{R}_Q(S)=0.
+\end{aligned}
+\]
+
+\subsection{Augmented Lagrangian form}
+The augmented Lagrangian form combines (i) multiplier terms, which enforce the Lyapunov constraints through dual variables, and
+(ii) quadratic penalty terms, which stabilize enforcement of the constraints and improve robustness compared to using only
+a Lagrangian term or only a penalty term. Let multiplier (dual) matrices be
+\[
+\Lambda_P,\Lambda_Q\in\R^{n\times n},
+\]
+and penalty weights $\rho_P,\rho_Q>0$. The augmented Lagrangian objective is
+\begin{equation}\label{eq:alm_unscaled}
+\begin{aligned}
+\mathcal{L}_{\rho_P,\rho_Q}(U,W,R,S,\Lambda_P,\Lambda_Q)
+&:=  \big\|UW^\top - R(R^\top S)S^\top\big\|_F^2 \\
+&\quad + \ip{\Lambda_P}{\mathcal{R}_P(R)} + \frac{\rho_P}{2}\normF{\mathcal{R}_P(R)}^2 \\
+&\quad + \ip{\Lambda_Q}{\mathcal{R}_Q(S)} + \frac{\rho_Q}{2}\normF{\mathcal{R}_Q(S)}^2.
+\end{aligned}
+\end{equation}
+
+To take the derivatives w.r.t. each term easily, we define the five terms::
+\[
+\fFit(U,W,R,S)
+= \big\|UW^\top - R(R^\top S)S^\top\big\|_F^2,
+\]
+\[
+\fPLin(R,\Lambda_P)
+= \ip{\Lambda_P}{\mathcal{R}_P(R)},
+\]
+\[
+\fPQuad(R)
+= \frac{\rho_P}{2}\|\mathcal{R}_P(R)\|_F^2,
+\]
+\[
+\fQLin(S,\Lambda_Q)
+= \ip{\Lambda_Q}{\mathcal{R}_Q(S)},
+\]
+\[
+\fQQuad(S)
+= \frac{\rho_Q}{2}\|\mathcal{R}_Q(S)\|_F^2.
+\]
+Then \eqref{eq:alm_unscaled} is
+\[
+\mathcal{L}_{\rho_P,\rho_Q}
+=
+\fFit
++\fPLin
++\fPQuad
++\fQLin
++\fQQuad.
+\]
+
+We take derivatives with respect to the six variables
+\[
+U,\;W,\;R,\;S,\;\Lambda_P,\;\Lambda_Q
+\]
+for each of the five terms
+\[
+\fFit,\;\fPLin,\;\fPQuad,\;\fQLin,\;\fQQuad.
+\]
+This yields $6\times 5=30$ termwise derivatives
+\[
+\frac{\partial \fFit}{\partial X},\;
+\frac{\partial \fPLin}{\partial X},\;
+\frac{\partial \fPQuad}{\partial X},\;
+\frac{\partial \fQLin}{\partial X},\;
+\frac{\partial \fQQuad}{\partial X},
+\qquad
+X\in\{U,W,R,S,\Lambda_P,\Lambda_Q\}.
+\]
+For each variable $X$, the derivative of the full objective is the sum of the five contributions:
+\[
+\frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial X}
+=
+\frac{\partial \fFit}{\partial X}
++\frac{\partial \fPLin}{\partial X}
++\frac{\partial \fPQuad}{\partial X}
++\frac{\partial \fQLin}{\partial X}
++\frac{\partial \fQQuad}{\partial X}.
+\]
+
+
+\section{Termwise expansions}
+
+We use the Frobenius inner product and Frobenius norm:
+\[
+\ip{X}{Y} := \tr(X^\top Y),
+\qquad
+\normF{X}^2 := \ip{X}{X}.
+\]
+
+\subsection{$\fFit$ expansion}
+
+\[
+\begin{aligned}
+\fFit(U,W,R,S)
+&:= \big\|UW^\top - R(R^\top S)S^\top\big\|_F^2 \\[1mm]
+&= \mathrm{Tr}\!\left(\big(UW^\top - R(R^\top S)S^\top\big)^\top
+                      \big(UW^\top - R(R^\top S)S^\top\big)\right) \\[2mm]
+&= \mathrm{Tr}\!\left(\big(WU^\top - (R(R^\top S)S^\top)^\top\big)
+                      \big(UW^\top - R(R^\top S)S^\top\big)\right) \\[2mm]
+&= \mathrm{Tr}\!\left(\big(WU^\top - S(S^\top R)R^\top\big)
+                      \big(UW^\top - R(R^\top S)S^\top\big)\right) \\[2mm]
+&= \mathrm{Tr}\!\Big(
+(WU^\top)(UW^\top)
+\;-\;
+(WU^\top)\,R(R^\top S)S^\top \\
+&\quad-
+S(S^\top R)R^\top\,(UW^\top)
+\;+\;
+S(S^\top R)R^\top\,R(R^\top S)S^\top
+\Big) \\[2mm]
+&= \mathrm{Tr}\!\Big(
+W(U^\top U)W^\top
+\;-\;
+W(U^\top R)(R^\top S)S^\top \\[2mm]
+&\quad-
+S(S^\top R)(R^\top U)W^\top
+\;+\;
+S(S^\top R)(R^\top R)(R^\top S)S^\top
+\Big). \\[3mm]
+&= \mathrm{Tr}\!\big((U^\top U)(W^\top W)\big)
+\;-\;
+\mathrm{Tr}\!\big(W(U^\top R)(R^\top S)S^\top\big) \\[2mm]
+&\quad-
+\mathrm{Tr}\!\big(S(S^\top R)(R^\top U)W^\top\big)
+\;+\;
+\mathrm{Tr}\!\big(S(S^\top R)(R^\top R)(R^\top S)S^\top\big) \\[2mm]
+&= \mathrm{Tr}\!\big((U^\top U)(W^\top W)\big)
+\;-\;
+\mathrm{Tr}\!\big((U^\top R)(R^\top S)(S^\top W)\big) \\[2mm]
+&\quad-
+\mathrm{Tr}\!\big(W^\top S(S^\top R)(R^\top U)\big)
+\;+\;
+\mathrm{Tr}\!\big((S^\top S)(S^\top R)(R^\top R)(R^\top S)\big). \\[3mm]
+&= \mathrm{Tr}\!\big((U^\top U)(W^\top W)\big)
+\;-\;
+2\,\mathrm{Tr}\!\big((U^\top R)(R^\top S)(S^\top W)\big) \\[2mm]
+&\quad+
+\mathrm{Tr}\!\big((S^\top S)(S^\top R)(R^\top R)(R^\top S)\big).
+\end{aligned}
+\]
+
+This is because if we let
+\(
+T := \mathrm{Tr}\!\big((U^\top R)(R^\top S)(S^\top W)\big)\in\mathbb{R}.
+\)
+Then
+\(
+T
+= T^\top
+= \mathrm{Tr}\!\Big(\big((U^\top R)(R^\top S)(S^\top W)\big)^\top\Big)
+= \mathrm{Tr}\!\big(W^\top S(S^\top R)(R^\top U)\big).
+\)
+
+\subsection{ $\fPLin$ expansion}
+
+\[
+\begin{aligned}
+\fPLin(R,\Lambda_P)
+&:= \ip{\Lambda_P}{\mathcal{R}_P(R)} \\
+&=\mathrm{Tr}\!\Big(\Lambda_P^\top\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)\Big)\\[1mm]
+&=\mathrm{Tr}\!\big(\Lambda_P^\top A(RR^\top)\big)
++\mathrm{Tr}\!\big(\Lambda_P^\top (RR^\top)A^\top\big)
++\mathrm{Tr}\!\big(\Lambda_P^\top BB^\top\big).
+\end{aligned}
+\]
+
+\subsection{$\fPQuad$ expansion}
+
+\[
+\begin{aligned}
+\fPQuad(R)
+&:=\frac{\rho_P}{2}\big\|\mathcal{R}_P(R)\big\|_F^2
+=\frac{\rho_P}{2}\,\mathrm{Tr}\!\Big(\mathcal{R}_P(R)^\top\mathcal{R}_P(R)\Big) \\[1mm]
+&= \frac{\rho_P}{2}\,\mathrm{Tr}\!\Big(
+\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)^\top
+\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)
+\Big) \\[2mm]
+&= \frac{\rho_P}{2}\Big(
+\mathrm{Tr}\!\big((RR^\top)A^\top A(RR^\top)\big)
++\mathrm{Tr}\!\big((RR^\top)A^\top (RR^\top)A^\top\big)
++\mathrm{Tr}\!\big((RR^\top)A^\top BB^\top\big)\\
+&\qquad\quad
++\mathrm{Tr}\!\big(A(RR^\top)A(RR^\top)\big)
++\mathrm{Tr}\!\big(A(RR^\top)(RR^\top)A^\top\big)
++\mathrm{Tr}\!\big(A(RR^\top)BB^\top\big)\\
+&\qquad\quad
++\mathrm{Tr}\!\big(BB^\top A(RR^\top)\big)
++\mathrm{Tr}\!\big(BB^\top (RR^\top)A^\top\big)
++\mathrm{Tr}\!\big(BB^\top BB^\top\big)
+\Big).
+\end{aligned}
+\]
+
+\subsection{$\fQLin$ expansion}
+
+\[
+\begin{aligned}
+\fQLin(S,\Lambda_Q)
+&:= \ip{\Lambda_Q}{\mathcal{R}_Q(S)} \\
+&=\mathrm{Tr}\!\Big(\Lambda_Q^\top\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)\Big)\\[1mm]
+&=\mathrm{Tr}\!\big(\Lambda_Q^\top A^\top(SS^\top)\big)
++\mathrm{Tr}\!\big(\Lambda_Q^\top (SS^\top)A\big)
++\mathrm{Tr}\!\big(\Lambda_Q^\top C^\top C\big).
+\end{aligned}
+\]
+
+\subsection{$\fQQuad$ expansion}
+
+\[
+\begin{aligned}
+\fQQuad(S)
+&:=\frac{\rho_Q}{2}\big\|\mathcal{R}_Q(S)\big\|_F^2
+=\frac{\rho_Q}{2}\,\mathrm{Tr}\!\Big(\mathcal{R}_Q(S)^\top\mathcal{R}_Q(S)\Big) \\[1mm]
+&= \frac{\rho_Q}{2}\,\mathrm{Tr}\!\Big(
+\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)^\top
+\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)
+\Big) \\[2mm]
+&= \frac{\rho_Q}{2}\Big(
+\mathrm{Tr}\!\big((SS^\top)A A^\top(SS^\top)\big)
++\mathrm{Tr}\!\big((SS^\top)A(SS^\top)A\big)
++\mathrm{Tr}\!\big((SS^\top)A C^\top C\big)\\
+&\qquad\quad
++\mathrm{Tr}\!\big(A^\top(SS^\top)A^\top(SS^\top)\big)
++\mathrm{Tr}\!\big(A^\top(SS^\top)(SS^\top)A\big)
++\mathrm{Tr}\!\big(A^\top(SS^\top)C^\top C\big)\\
+&\qquad\quad
++\mathrm{Tr}\!\big(C^\top C\,A^\top(SS^\top)\big)
++\mathrm{Tr}\!\big(C^\top C\,(SS^\top)A\big)
++\mathrm{Tr}\!\big(C^\top C\,C^\top C\big)
+\Big).
+\end{aligned}
+\]
+
+\section{Termwise derivatives }
+
+Here, we will use this property very often:
+
+\[
+\frac{\partial f}{\partial X^{T}}=\left(\frac{\partial f}{\partial X}\right)^{T}.
+\]
+
+which holds for scalar function $f$ and since $\mathrm{Tr}$ is scalar function we will apply this property to the following derivative:
+
+\[
+\begin{aligned}
+\frac{\partial}{\partial X}\,\mathrm{Tr}\!\left(B^{T}X^{T}CXX^{T}CXB\right)
+&=
+CXX^{T}CXBB^{T}
++ C^{T}XBB^{T}X^{T}C^{T}X \\
+&\quad+ CXBB^{T}X^{T}CX
++ C^{T}XX^{T}C^{T}XBB^{T}.
+\end{aligned}
+\]
+
+\[
+\begin{aligned}
+\frac{\partial}{\partial X^{T}}\,\mathrm{Tr}\!\left(B^{T}X^{T}CXX^{T}CXB\right)
+&=
+\left(
+\frac{\partial}{\partial X}\,\mathrm{Tr}\!\left(B^{T}X^{T}CXX^{T}CXB\right)
+\right)^{T} \\
+&=
+BB^{T}X^{T}C^{T}XX^{T}C^{T}
++ X^{T}CXBB^{T}X^{T}C \\
+&\quad+ X^{T}C^{T}XBB^{T}X^{T}C^{T}
++ BB^{T}X^{T}CXX^{T}C.
+\end{aligned}
+\]
+
+\subsection{$\fFit$ derivatives}
+
+\[
+\begin{aligned}
+\fFit(U,W,R,S)
+&= \big\|UW^\top - R(R^\top S)S^\top\big\|_F^2 \\
+&= \mathrm{Tr}\!\big((U^\top U)(W^\top W)\big)
+\;-\;
+2\,\mathrm{Tr}\!\big((U^\top R)(R^\top S)(S^\top W)\big) \\
+&\quad+
+\mathrm{Tr}\!\big((S^\top S)(S^\top R)(R^\top R)(R^\top S)\big).
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fFit$ with respect to $U$}
+
+\[
+\begin{aligned}
+\frac{\partial \fFit}{\partial U}
+&=\frac{\partial}{\partial U}\,
+\mathrm{Tr}\!\big((U^\top U)(W^\top W)\big)
+\;-\;2\,\frac{\partial}{\partial U}\,
+\mathrm{Tr}\!\big((U^\top R)(R^\top S)(S^\top W)\big)
+\;+\;\frac{\partial}{\partial U}\,
+\mathrm{Tr}\!\big((S^\top S)(S^\top R)(R^\top R)(R^\top S)\big) \\[2mm]
+&=\frac{\partial}{\partial U}\,
+\mathrm{Tr}\!\big((U^\top U)(W^\top W)\big)
+\;-\;2\,\frac{\partial}{\partial U}\,
+\mathrm{Tr}\!\big((U^\top R)(R^\top S)(S^\top W)\big)
+\;+\;0  \\
+&=    
+U (W^\top W)^\top + U (W^\top W) 
+\;-\;2\,R(R^\top S)(S^\top W) \\
+&= 
+U\big((W^\top W)^\top+(W^\top W)\big)
+\;-\;2\,R(R^\top S)(S^\top W) \\
+&=\boxed{\,2\,U(W^\top W)\;-\;2\,R(R^\top S)(S^\top W)\,}.
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fFit$ with respect to $W$}
+
+\[
+\begin{aligned}
+\frac{\partial \fFit}{\partial W}
+&=\frac{\partial}{\partial W}\,
+\mathrm{Tr}\!\big((U^\top U)(W^\top W)\big)
+\;-\;2\,\frac{\partial}{\partial W}\,
+\mathrm{Tr}\!\big((U^\top R)(R^\top S)(S^\top W)\big)
+\;+\;\frac{\partial}{\partial W}\,
+\mathrm{Tr}\!\big((S^\top S)(S^\top R)(R^\top R)(R^\top S)\big) \\[2mm]
+&=\frac{\partial}{\partial W}\,
+\mathrm{Tr}\!\big((U^\top U)(W^\top W)\big)
+\;-\;2\,\frac{\partial}{\partial W}\,
+\mathrm{Tr}\!\big((U^\top R)(R^\top S)(S^\top W)\big)
+\;+\;0 \\[2mm]
+&=\frac{\partial}{\partial W}\,
+\mathrm{Tr}\!\big((W^\top W)(U^\top U)\big)
+\;-\;2\,\frac{\partial}{\partial W}\,
+\mathrm{Tr}\!\big(W(U^\top R)(R^\top S)S^\top\big) \\[2mm]
+&=
+W (U^\top U)^\top + W (U^\top U)
+\;-\;2\,((U^\top R)(R^\top S)S^\top)^\top \\[1mm]
+&=
+W\big((U^\top U)^\top+(U^\top U)\big)
+\;-\;2\,S(S^\top R)(R^\top U) \\[1mm]
+&=\boxed{\,2\,W(U^\top U)\;-\;2\,S(S^\top R)(R^\top U)\,}.
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fFit$ with respect to $R$}
+
+\[
+\begin{aligned}
+\frac{\partial \fFit}{\partial R}
+&= \frac{\partial}{\partial R}\,
+\mathrm{Tr}\!\big((U^\top U)(W^\top W)\big) -2\,\frac{\partial}{\partial R}\,
+\mathrm{Tr}\!\big(U^\top R\,R^\top S\,S^\top W\big)
+\;+\;\frac{\partial}{\partial R}\,
+\mathrm{Tr}\!\big(S^\top S\,S^\top R\,R^\top R\,R^\top S\big) \\[2mm]
+&= -2\,\frac{\partial}{\partial R}\,
+\mathrm{Tr}\!\big(U^\top R\,R^\top S\,S^\top W\big)
+\;+\;\frac{\partial}{\partial R}\,
+\mathrm{Tr}\!\big(S S^\top R\,R^\top R\,R^\top S S^\top\big) \\[2mm]
+&= -2\Big(UW^\top SS^\top R + SS^\top WU^\top R\Big) \\[2mm]
+&\quad+ SS^\top SS^\top RR^\top R
++ RR^\top SS^\top SS^\top R \\
+&\quad+ RR^\top SS^\top SS^\top R 
++ SS^\top SS^\top RR^\top R  \\[2mm]
+&= \boxed{-2\Big(UW^\top SS^\top R \;+\; SS^\top WU^\top R\Big)
+\;+\; 2\,SS^\top SS^\top RR^\top R
+\;+\; 2\,RR^\top SS^\top SS^\top R }.
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fFit$ with respect to $S$}
+
+\[
+\begin{aligned}
+\frac{\partial \fFit}{\partial S}
+&= \frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big((U^\top U)(W^\top W)\big) -2\,\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(U^\top R\,R^\top S\,S^\top W\big)
+\;+\;\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(S^\top S\,S^\top R\,R^\top R\,R^\top S\big) \\[2mm]
+&= -2\,\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(U^\top R\,R^\top S\,S^\top W\big)
+\;+\;\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(RR^\top S S^\top S S^\top RR^\top\big) \\[2mm]
+&= -2\Big(R R^\top U W^\top S + WU^\top RR^\top S \Big) \\[2mm]
+&\quad+ RR^\top RR^\top SS^\top S
++ SS^\top RR^\top RR^\top S \\
+&\quad+ SS^\top RR^\top RR^\top S 
++ RR^\top RR^\top SS^\top S  \\
+&= \boxed{-2\Big( R R^\top U W^\top S \;+\; WU^\top R R^\top S \Big)
+\;+\; 2\,R R^\top R R^\top SS^\top S
+\;+\; 2\,SS^\top R R^\top R R^\top S}.
+\end{aligned}
+\]
+
+
+\subsubsection{Derivative of $\fFit$  with respect to $\Lambda_P$}
+\[
+\frac{\partial \fFit}{\partial \Lambda_P}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fFit$  with respect to $\Lambda_Q$}
+\[
+\frac{\partial \fFit}{\partial \Lambda_Q}=\boxed{0}.
+\]
+
+\subsection{$\fPLin$ derivatives}
+
+\[
+\begin{aligned}
+\fPLin(R,\Lambda_P)
+&:= \ip{\Lambda_P}{\mathcal{R}_P(R)} \\
+&=\mathrm{Tr}\!\Big(\Lambda_P^\top\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)\Big)\\[1mm]
+&=\mathrm{Tr}\!\big(\Lambda_P^\top A(RR^\top)\big)
++\mathrm{Tr}\!\big(\Lambda_P^\top (RR^\top)A^\top\big)
++\mathrm{Tr}\!\big(\Lambda_P^\top BB^\top\big).
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fPLin$ with respect to $U$}
+\[
+\frac{\partial \fPLin}{\partial U}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fPLin$ with respect to $W$}
+\[
+\frac{\partial \fPLin}{\partial W}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fPLin$ with respect to $R$}
+\[
+\begin{aligned}
+\frac{\partial \fPLin}{\partial R}
+&=\frac{\partial}{\partial R}\mathrm{Tr}\!\big(\Lambda_P^\top A(RR^\top)\big)
++\frac{\partial}{\partial R}\mathrm{Tr}\!\big(\Lambda_P^\top (RR^\top)A^\top\big)
++\frac{\partial}{\partial R}\mathrm{Tr}\!\big(\Lambda_P^\top BB^\top\big) \\
+&= \boxed{\Lambda_P^\top A R + A^\top\Lambda_P R + \Lambda_P A R + A^\top\Lambda_P^\top R}.
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fPLin$ with respect to $S$}
+\[
+\frac{\partial \fPLin}{\partial S}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fPLin$ with respect to $\Lambda_P$}
+\[
+\begin{aligned}
+\frac{\partial \fPLin}{\partial \Lambda_P}&=\frac{\partial }{\partial \Lambda_P}\mathrm{Tr}\!\Big(\Lambda_P^\top\big(A(RR^\top)+(RR^\top)A^\top+BB^\top\big)\Big)\\
+&=
+\boxed{\mathcal{R}_P(R) = A(RR^\top)+(RR^\top)A^\top+BB^\top}.
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fPLin$ with respect to $\Lambda_Q$}
+\[
+\frac{\partial \fPLin}{\partial \Lambda_Q}=\boxed{0}.
+\]
+
+
+\subsection{$\fPQuad$ derivatives}
+\[
+\begin{aligned}
+\fPQuad(R)
+&= \frac{\rho_P}{2}\|\mathcal{R}_P(R)\|_F^2 \\
+&= \frac{\rho_P}{2}\Big(
+\mathrm{Tr}\!\big((RR^\top)A^\top A(RR^\top)\big)
++\mathrm{Tr}\!\big((RR^\top)A^\top (RR^\top)A^\top\big)
++\mathrm{Tr}\!\big((RR^\top)A^\top BB^\top\big)\\
+&\qquad\quad
++\mathrm{Tr}\!\big(A(RR^\top)A(RR^\top)\big)
++\mathrm{Tr}\!\big(A(RR^\top)(RR^\top)A^\top\big)
++\mathrm{Tr}\!\big(A(RR^\top)BB^\top\big)\\
+&\qquad\quad
++\mathrm{Tr}\!\big(BB^\top A(RR^\top)\big)
++\mathrm{Tr}\!\big(BB^\top (RR^\top)A^\top\big)
++\mathrm{Tr}\!\big(BB^\top BB^\top\big)
+\Big).
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fPQuad$ with respect to $U$}
+\[
+\frac{\partial \fPQuad}{\partial U}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fPQuad$ with respect to $W$}
+\[
+\frac{\partial \fPQuad}{\partial W}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fPQuad$ with respect to $R$}
+
+\[
+\begin{aligned}
+\frac{\partial \fPQuad}{\partial R}
+&=\frac{\rho_P}{2}\Bigg(
+\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}A^{\top}AR R^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}A^{\top}RR^{\top}A^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}A^{\top}BB^{\top}\right) \\[1mm]
+&\qquad\qquad
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(ARR^{\top}ARR^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(ARR^{\top}RR^{\top}A^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(ARR^{\top}BB^{\top}\right) \\[1mm]
+&\qquad\qquad
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(BB^{\top}ARR^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(BB^{\top}RR^{\top}A^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(BB^{\top}BB^{\top}\right)
+\Bigg) \\[3mm]
+&=\frac{\rho_P}{2}\Bigg(
+\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(ARR^{\top}RR^{\top}A^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(R^{\top}A^{\top}RR^{\top}A^{\top}R\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}A^{\top}BB^{\top}\right) \\[1mm]
+&\qquad\qquad
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(R^{\top}ARR^{\top}AR\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(ARR^{\top}RR^{\top}A^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}BB^{\top}A\right) \\[1mm]
+&\qquad\qquad
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}BB^{\top}A\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}A^{\top}BB^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(BB^{\top}BB^{\top}\right)
+\Bigg) \\[3mm]
+&=\frac{\rho_P}{2}\Bigg(
+2\,\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(ARR^{\top}RR^{\top}A^{\top}\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(R^{\top}A^{\top}RR^{\top}A^{\top}R\right)
++\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(R^{\top}ARR^{\top}AR\right) \\[1mm]
+&\qquad\qquad
++2\,\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}BB^{\top}A\right)
++2\,\frac{\partial}{\partial R}\,\mathrm{Tr}\!\left(RR^{\top}A^{\top}BB^{\top}\right)
+\Bigg) \\[3mm]
+&=\frac{\rho_P}{2}\Big(
+2A^{\top}AR R^{\top}R + 2RR^{\top}A^{\top}AR
++2RR^{\top}A^{\top}AR + 2A^{\top}AR R^{\top}R \\[1mm]
+&\qquad\qquad
++ A^{\top}RR^{\top}A^{\top}R + ARR^{\top}AR
++ A^{\top}RR^{\top}A^{\top}R + ARR^{\top}AR \\[1mm]
+&\qquad\qquad
++ ARR^{\top}AR + A^{\top}RR^{\top}A^{\top}R
++ ARR^{\top}AR + A^{\top}RR^{\top}A^{\top}R \\[1mm]
+&\qquad\qquad
++2BB^{\top}AR + 2A^{\top}BB^{\top}R
++2A^{\top}BB^{\top}R + 2BB^{\top}AR
+\Big) \\[3mm]
+&=\frac{\rho_P}{2}\Big(
+4A^{\top}AR R^{\top}R + 4RR^{\top}A^{\top}AR
++4A^{\top}RR^{\top}A^{\top}R + 4ARR^{\top}AR
++4BB^{\top}AR + 4A^{\top}BB^{\top}R
+\Big) \\[3mm]
+&=\boxed{2\rho_P\Big(
+A^{\top}AR R^{\top}R + RR^{\top}A^{\top}AR
++ A^{\top}RR^{\top}A^{\top}R + ARR^{\top}AR
++ BB^{\top}AR + A^{\top}BB^{\top}R
+\Big)}\\
+&= \boxed{2\rho_P\Big(A^\top \mathcal{R}_P(R) + \mathcal{R}_P(R) A \Big)R}.
+\end{aligned}
+\]
+
+
+\subsubsection{Derivative of $\fPQuad$ with respect to $S$}
+\[
+\frac{\partial \fPQuad}{\partial S}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fPQuad$ with respect to $\Lambda_P$}
+\[
+\frac{\partial \fPQuad}{\partial \Lambda_P}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fPQuad$ with respect to $\Lambda_Q$}
+\[
+\frac{\partial \fPQuad}{\partial \Lambda_Q}=\boxed{0}.
+\]
+
+
+\subsection{$\fQLin$ derivatives}
+
+\[
+\begin{aligned}
+\fQLin(S,\Lambda_Q)
+&:= \ip{\Lambda_Q}{\mathcal{R}_Q(S)} \\
+&=\mathrm{Tr}\!\Big(\Lambda_Q^\top\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)\Big)\\[1mm]
+&=\mathrm{Tr}\!\big(\Lambda_Q^\top A^\top(SS^\top)\big)
++\mathrm{Tr}\!\big(\Lambda_Q^\top (SS^\top)A\big)
++\mathrm{Tr}\!\big(\Lambda_Q^\top C^\top C\big).
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fQLin$ with respect to $U$}
+\[
+\frac{\partial \fQLin}{\partial U}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fQLin$ with respect to $W$}
+\[
+\frac{\partial \fQLin}{\partial W}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fQLin$ with respect to $R$}
+\[
+\frac{\partial \fQLin}{\partial R}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fQLin$ with respect to $S$}
+\[
+\begin{aligned}
+\frac{\partial \fQLin}{\partial S}
+&=\frac{\partial}{\partial S} \mathrm{Tr}\!\big(\Lambda_Q^\top A^\top(SS^\top)\big)
++\frac{\partial}{\partial S} \mathrm{Tr}\!\big(\Lambda_Q^\top (SS^\top)A\big)
++\frac{\partial}{\partial S} \mathrm{Tr}\!\big(\Lambda_Q^\top C^\top C\big) \\
+&=
+\boxed{\Lambda_Q^\top A^\top S + A\Lambda_Q S+ \Lambda_Q A^\top S+ A\Lambda_Q^\top S}.
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fQLin$ with respect to $\Lambda_P$}
+\[
+\frac{\partial \fQLin}{\partial \Lambda_P}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fQLin$ with respect to $\Lambda_Q$}
+\[
+\begin{aligned}
+\frac{\partial \fQLin}{\partial \Lambda_Q}&=
+\frac{\partial}{\partial \Lambda_Q} \mathrm{Tr}\!\Big(\Lambda_Q^\top\big(A^\top(SS^\top)+(SS^\top)A+C^\top C\big)\Big) \\
+&= \boxed{ \mathcal{R}_Q(S) = A^\top(SS^\top)+(SS^\top)A+C^\top C}.
+\end{aligned}
+\]
+
+
+\subsection{$\fQQuad$ derivatives}
+\[
+\begin{aligned}
+\fQQuad(S)
+&= \frac{\rho_Q}{2}\|\mathcal{R}_Q(S)\|_F^2 \\
+&= \frac{\rho_Q}{2}\Big(
+\mathrm{Tr}\!\big((SS^\top)A A^\top(SS^\top)\big)
++\mathrm{Tr}\!\big((SS^\top)A(SS^\top)A\big)
++\mathrm{Tr}\!\big((SS^\top)A C^\top C\big)\\
+&\qquad\quad
++\mathrm{Tr}\!\big(A^\top(SS^\top)A^\top(SS^\top)\big)
++\mathrm{Tr}\!\big(A^\top(SS^\top)(SS^\top)A\big)
++\mathrm{Tr}\!\big(A^\top(SS^\top)C^\top C\big)\\
+&\qquad\quad
++\mathrm{Tr}\!\big(C^\top C\,A^\top(SS^\top)\big)
++\mathrm{Tr}\!\big(C^\top C\,(SS^\top)A\big)
++\mathrm{Tr}\!\big(C^\top C\,C^\top C\big)
+\Big).
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fQQuad$ with respect to $U$}
+\[
+\frac{\partial \fQQuad}{\partial U}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fQQuad$ with respect to $W$}
+\[
+\frac{\partial \fQQuad}{\partial W}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fQQuad$ with respect to $R$}
+\[
+\frac{\partial \fQQuad}{\partial R}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fQQuad$ with respect to $S$}
+
+\[
+\begin{aligned}
+\frac{\partial \fQQuad}{\partial S}
+&=\frac{\rho_Q}{2}\Bigg(
+\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}AA^{\top}SS^{\top}\big) 
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}ASS^{\top}A\big)
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}AC^{\top}C\big) \\[1mm]
+&\qquad
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(A^{\top}SS^{\top}A^{\top}SS^{\top}\big)
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(A^{\top}SS^{\top}SS^{\top}A\big) 
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(A^{\top}SS^{\top}C^{\top}C\big) \\[1mm]
+&\qquad
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(C^{\top}CA^{\top}SS^{\top}\big) 
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(CC^{\top}SS^{\top}A\big)
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(C^{\top}CC^{\top}C\big)
+\Bigg) \\[3mm]
+&=\frac{\rho_Q}{2}\Bigg(
+\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(A^{\top}SS^{\top}SS^{\top}A\big) 
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(S^{\top}AS\,S^{\top}AS\big)
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}AC^{\top}C\big)  \\[1mm]
+&\qquad
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(S^{\top}A^{\top}S\,S^{\top}A^{\top}S\big) 
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(A^{\top}SS^{\top}SS^{\top}A\big) 
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}C^{\top}CA^{\top}\big) \\[1mm]
+&\qquad
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}C^{\top}CA^{\top}\big) 
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}ACC^{\top}\big)
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(C^{\top}CC^{\top}C\big)
+\Bigg) \\[3mm]
+&=\frac{\rho_Q}{2}\Bigg(
+2\,\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(A^{\top}SS^{\top}SS^{\top}A\big)
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(S^{\top}AS\,S^{\top}AS\big) 
++\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(S^{\top}A^{\top}S\,S^{\top}A^{\top}S\big) \\[1mm]
+&\qquad
++2\,\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}AC^{\top}C\big) 
++2\,\frac{\partial}{\partial S}\,
+\mathrm{Tr}\!\big(SS^{\top}C^{\top}CA^{\top}\big)
+\Bigg) \\[3mm]
+&=\frac{\rho_Q}{2}\Big(
+2AA^{\top}SS^{\top}S + 2SS^{\top}AA^{\top}S
++2SS^{\top}AA^{\top}S + 2AA^{\top}SS^{\top}S \\[1mm]
+&\qquad
++ASS^{\top}AS + A^{\top}SS^{\top}A^{\top}S
++ASS^{\top}AS + A^{\top}SS^{\top}A^{\top}S \\[1mm]
+&\qquad
++A^{\top}SS A^{\top}S + ASS^{\top}AS
++A^{\top}SS^{\top}A^{\top}S + ASS^{\top}AS \\[1mm]
+&\qquad
++2AC^{\top}CS + 2C^{\top}CA^{\top}S
++2C^{\top}CA^{\top}S + 2AC^{\top}CS
+\Big) \\[3mm]
+&=\frac{\rho_Q}{2}\Big(
+4AA^{\top}SS^{\top}S + 4SS^{\top}AA^{\top}S
++4ASS^{\top}AS + 4A^{\top}SS^{\top}A^{\top}S
++4AC^{\top}CS + 4C^{\top}CA^{\top}S
+\Big) \\[3mm]
+&=\boxed{2\rho_Q\Big(
+AA^{\top}SS^{\top}S + SS^{\top}AA^{\top}S
++ASS^{\top}AS + A^{\top}SS^{\top}A^{\top}S
++AC^{\top}CS + C^{\top}CA^{\top}S
+\Big)} \\
+&= \boxed{2\rho_Q\Big(A \mathcal{R}_Q(S) + \mathcal{R}_Q(S) A^\top \Big)S}
+\end{aligned}
+\]
+
+\subsubsection{Derivative of $\fQQuad$ with respect to $\Lambda_P$}
+\[
+\frac{\partial \fQQuad}{\partial \Lambda_P}=\boxed{0}.
+\]
+
+\subsubsection{Derivative of $\fQQuad$ with respect to $\Lambda_Q$}
+\[
+\frac{\partial \fQQuad}{\partial \Lambda_Q}=\boxed{0}.
+\]
+
+\section{Assembled derivatives by variable (sum of all five term contributions)}
+
+\subsection{Total derivative with respect to $U$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial U}
+&=
+\frac{\partial \fFit}{\partial U}
++\frac{\partial \fPLin}{\partial U}
++\frac{\partial \fPQuad}{\partial U}
++\frac{\partial \fQLin}{\partial U}
++\frac{\partial \fQQuad}{\partial U}\\
+&=
+2\,U(W^\top W)\;-\;2\,R(R^\top S)(S^\top W).
+\end{aligned}
+\]
+
+\subsection{Total derivative with respect to $W$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial W}
+&=
+\frac{\partial \fFit}{\partial W}
++\frac{\partial \fPLin}{\partial W}
++\frac{\partial \fPQuad}{\partial W}
++\frac{\partial \fQLin}{\partial W}
++\frac{\partial \fQQuad}{\partial W}\\
+&=
+2\,W(U^\top U)\;-\;2\,S(S^\top R)(R^\top U).
+\end{aligned}
+\]
+
+\subsection{Total derivative with respect to $R$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial R}
+&=
+\frac{\partial \fFit}{\partial R}
++\frac{\partial \fPLin}{\partial R}
++\frac{\partial \fPQuad}{\partial R}
++\frac{\partial \fQLin}{\partial R}
++\frac{\partial \fQQuad}{\partial R}\\
+&= -2UW^\top SS^\top R \;-2\; SS^\top WU^\top R
+\;+\; 2\,SS^\top SS^\top RR^\top R
+\;+\; 2\,RR^\top SS^\top SS^\top R \\
+&\quad+ \Lambda_P^\top A R + A^\top\Lambda_P R + \Lambda_P A R + A^\top\Lambda_P^\top R \\
+&\quad+ 2\rho_P\Big(
+A^{\top}AR R^{\top}R + RR^{\top}A^{\top}AR
++ A^{\top}RR^{\top}A^{\top}R + ARR^{\top}AR
++ BB^{\top}AR + A^{\top}BB^{\top}R
+\Big)\\
+&= -2UW^\top SS^\top R \;-2\; SS^\top WU^\top R
+\;+\; 2\,SS^\top SS^\top RR^\top R
+\;+\; 2\,RR^\top SS^\top SS^\top R \\ &\quad+
+\Lambda_P^\top A R + A^\top\Lambda_P R + \Lambda_P A R + A^\top\Lambda_P^\top R \\
+&\quad+ 2\rho_P\Big(A^\top \mathcal{R}_P(R) + \mathcal{R}_P(R) A \Big)R.
+\end{aligned}
+\]
+
+\subsection{Total derivative with respect to $S$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial S}
+&=
+\frac{\partial \fFit}{\partial S}
++\frac{\partial \fPLin}{\partial S}
++\frac{\partial \fPQuad}{\partial S}
++\frac{\partial \fQLin}{\partial S}
++\frac{\partial \fQQuad}{\partial S}\\
+&= -2 R R^\top U W^\top S \;-2\; WU^\top R R^\top S 
+\;+\; 2\,R R^\top R R^\top SS^\top S
+\;+\; 2\,SS^\top R R^\top R R^\top S \\
+&\quad+ \Lambda_Q^\top A^\top S + A\Lambda_Q S+ \Lambda_Q A^\top S+ A\Lambda_Q^\top S \\
+&\quad+ 2\rho_Q\Big(
+AA^{\top}SS^{\top}S + SS^{\top}AA^{\top}S
++ASS^{\top}AS + A^{\top}SS^{\top}A^{\top}S
++AC^{\top}CS + C^{\top}CA^{\top}S
+\Big) \\
+&= -2 R R^\top U W^\top S \;-2\; WU^\top R R^\top S 
+\;+\; 2\,R R^\top R R^\top SS^\top S
+\;+\; 2\,SS^\top R R^\top R R^\top S \\
+&\quad+ \Lambda_Q^\top A^\top S + A\Lambda_Q S+ \Lambda_Q A^\top S+ A\Lambda_Q^\top S \\
+&\quad+ 2\rho_Q\Big(A \mathcal{R}_Q(S) + \mathcal{R}_Q(S) A^\top \Big)S
+\end{aligned}
+\]
+
+\subsection{Total derivative with respect to $\Lambda_P$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial \Lambda_P}
+&=
+\frac{\partial \fFit}{\partial \Lambda_P}
++\frac{\partial \fPLin}{\partial \Lambda_P}
++\frac{\partial \fPQuad}{\partial \Lambda_P}
++\frac{\partial \fQLin}{\partial \Lambda_P}
++\frac{\partial \fQQuad}{\partial \Lambda_P}\\
+&=\mathcal{R}_P(R) = A(RR^\top)+(RR^\top)A^\top+BB^\top.
+\end{aligned}
+\]
+
+\subsection{Total derivative with respect to $\Lambda_Q$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial \Lambda_Q}
+&=
+\frac{\partial \fFit}{\partial \Lambda_Q}
++\frac{\partial \fPLin}{\partial \Lambda_Q}
++\frac{\partial \fPQuad}{\partial \Lambda_Q}
++\frac{\partial \fQLin}{\partial \Lambda_Q}
++\frac{\partial \fQQuad}{\partial \Lambda_Q}\\
+&=\mathcal{R}_Q(S) = A^\top(SS^\top)+(SS^\top)A+C^\top C.
+\end{aligned}
+\]
+
+
+\begin{algorithm}[t]
+\caption{Augmented Lagrangian method (ALM) for low-rank Gramian factors with a low-rank fit term}
+\label{alg:alm_lowrank_fit_clean}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} $A\in\R^{n\times n}$ (Hurwitz), $B\in\R^{n\times m}$, $C\in\R^{p\times n}$.
+Choose ranks $r,k_c,k_o\ll n$.
+Choose penalties $\rho_P,\rho_Q>0$.
+Choose outer iterations $K$ and inner iterations $T$.
+Choose step sizes $\alpha_R,\alpha_S>0$ for the $U,W,R,S$ updates. Tolerances $\varepsilon_P,\varepsilon_Q>0$.
+Penalty growth factor $\gamma>1$.
+
+\STATE \textbf{Initialize:}
+$R^0\in\R^{n\times k_c}$, $S^0\in\R^{n\times k_o}$, $U^0,W^0\in\R^{n\times r}$.
+Set multipliers $\Lambda_P^0=0\in\R^{n\times n}$, $\Lambda_Q^0=0\in\R^{n\times n}$.
+
+\STATE \textbf{Define residuals:}
+$\mathcal{R}_P(R)=A(RR^\top)+(RR^\top)A^\top+BB^\top$,
+$\mathcal{R}_Q(S)=A^\top(SS^\top)+(SS^\top)A+C^\top C$.
+
+\FOR{$k=0,1,\dots,K-1$}
+
+  \STATE \textbf{Primal (inner) loop initialization:}
+  $(U,W,R,S)\leftarrow(U^k,W^k,R^k,S^k)$.
+
+  \FOR{$t=0,1,\dots,T-1$}
+
+    \STATE \textbf{Compute the total derivatives:}
+    \[
+    \frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial U}
+    = 2\,U(W^\top W)\;-\;2\,R(R^\top S)(S^\top W),
+    \]
+    \[
+    \frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial W}
+    = 2\,W(U^\top U)\;-\;2\,S(S^\top R)(R^\top U),
+    \]
+    \[
+    \begin{aligned}
+    \frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial R}
+    &= -2UW^\top SS^\top R \;-2\; SS^\top WU^\top R
+    \;+\; 2\,SS^\top SS^\top RR^\top R
+    \;+\; 2\,RR^\top SS^\top SS^\top R \\
+    &\quad+
+    \Lambda_P^\top A R + A^\top\Lambda_P R + \Lambda_P A R + A^\top\Lambda_P^\top R \\
+    &\quad+ 2\rho_P\Big(A^\top \mathcal{R}_P(R) + \mathcal{R}_P(R) A \Big)R,
+    \end{aligned}
+    \]
+    \[
+    \begin{aligned}
+    \frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial S}
+    &= -2 R R^\top U W^\top S \;-2\; WU^\top R R^\top S
+    \;+\; 2\,R R^\top R R^\top SS^\top S
+    \;+\; 2\,SS^\top R R^\top R R^\top S \\
+    &\quad+
+    \Lambda_Q^\top A^\top S + A\Lambda_Q S+ \Lambda_Q A^\top S+ A\Lambda_Q^\top S \\
+    &\quad+ 2\rho_Q\Big(A \mathcal{R}_Q(S) + \mathcal{R}_Q(S) A^\top \Big)S.
+    \end{aligned}
+    \]
+
+    \STATE \textbf{Update primal variables:}
+    \[
+  U \leftarrow R(R^\top S)(S^\top W)\,(W^\top W)^{-1},\qquad
+  W \leftarrow S(S^\top R)(R^\top U)\,(U^\top U)^{-1}.
+\]
+    \[
+      R \leftarrow R - \alpha_R \frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial R},\qquad
+      S \leftarrow S - \alpha_S \frac{\partial \mathcal{L}_{\rho_P,\rho_Q}}{\partial S}.
+    \]
+
+  \ENDFOR
+
+  \STATE Set $(U^{k+1},W^{k+1},R^{k+1},S^{k+1})\leftarrow(U,W,R,S)$.
+
+  \STATE \textbf{Update multipliers (dual variables):}
+  \[
+    \Lambda_P^{k+1} \leftarrow \Lambda_P^{k} + \rho_P\,\mathcal{R}_P(R^{k+1}),
+    \qquad
+    \Lambda_Q^{k+1} \leftarrow \Lambda_Q^{k} + \rho_Q\,\mathcal{R}_Q(S^{k+1}).
+  \]
+
+  \STATE \textbf{ Penalty update:}
+  \[
+    \rho_P \leftarrow \gamma\rho_P,\qquad \rho_Q \leftarrow \gamma\rho_Q.
+  \]
+
+  \STATE \textbf{Stopping check:} stop if
+  $\normF{\mathcal{R}_P(R^{k+1})}\le\varepsilon_P$ and
+  $\normF{\mathcal{R}_Q(S^{k+1})}\le\varepsilon_Q$.
+
+\ENDFOR
+
+\STATE \textbf{Output:} low-rank factors $R\in\R^{n\times k_c}$ and $S\in\R^{n\times k_o}$ (and optionally $U,W$).
+\end{algorithmic}
+\end{algorithm}
+
+
+\clearpage
+\section{Optimization problem, constraints, and quadratic penalty term}
+
+\subsection{Quadratic penalty form}
+
+In this formulation, we enforce the Lyapunov constraints using penalty terms only,
+and we do not introduce dual (multiplier) variables. 
+Let $\rho_P,\rho_Q>0$ be penalty weights. The penalty objective now is
+\begin{equation}\label{eq:penalty_unscaled}
+\begin{aligned}
+\mathcal{J}_{\rho_P,\rho_Q}(U,W,R,S)
+&:= \big\|UW^\top - R(R^\top S)S^\top\big\|_F^2 \\
+&\quad + \frac{\rho_P}{2}\normF{\mathcal{R}_P(R)}^2
+      + \frac{\rho_Q}{2}\normF{\mathcal{R}_Q(S)}^2,
+\end{aligned}
+\end{equation}
+where the Lyapunov residuals are
+\[
+\mathcal{R}_P(R) := A(RR^\top) + (RR^\top)A^\top + BB^\top,\qquad
+\mathcal{R}_Q(S) := A^\top(SS^\top) + (SS^\top)A + C^\top C.
+\]
+
+To take derivatives termwise, we define the three terms:
+\[
+\fFit(U,W,R,S)
+= \big\|UW^\top - R(R^\top S)S^\top\big\|_F^2,
+\]
+\[
+\fPQuad(R)
+= \frac{\rho_P}{2}\|\mathcal{R}_P(R)\|_F^2,
+\qquad
+\fQQuad(S)
+= \frac{\rho_Q}{2}\|\mathcal{R}_Q(S)\|_F^2.
+\]
+Then \eqref{eq:penalty_unscaled} is
+\[
+\mathcal{J}_{\rho_P,\rho_Q}
+=
+\fFit
++\fPQuad
++\fQQuad.
+\]
+
+For each variable $X\in\{U,W,R,S\}$, the derivative of the full penalty objective is the sum of the three contributions:
+\[
+\frac{\partial \mathcal{J}_{\rho_P,\rho_Q}}{\partial X}
+=
+\frac{\partial \fFit}{\partial X}
++\frac{\partial \fPQuad}{\partial X}
++\frac{\partial \fQQuad}{\partial X}.
+\]
+
+
+\section{Assembled derivatives by variable (penalty-only formulation)}
+
+\subsection{Total derivative with respect to $U$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{J}_{\rho_P,\rho_Q}}{\partial U}
+&=
+\frac{\partial \fFit}{\partial U}
++\frac{\partial \fPQuad}{\partial U}
++\frac{\partial \fQQuad}{\partial U}\\
+&=
+2\,U(W^\top W)\;-\;2\,R(R^\top S)(S^\top W).
+\end{aligned}
+\]
+
+\subsection{Total derivative with respect to $W$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{J}_{\rho_P,\rho_Q}}{\partial W}
+&=
+\frac{\partial \fFit}{\partial W}
++\frac{\partial \fPQuad}{\partial W}
++\frac{\partial \fQQuad}{\partial W}\\
+&=
+2\,W(U^\top U)\;-\;2\,S(S^\top R)(R^\top U).
+\end{aligned}
+\]
+
+\subsection{Total derivative with respect to $R$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{J}_{\rho_P,\rho_Q}}{\partial R}
+&=
+\frac{\partial \fFit}{\partial R}
++\frac{\partial \fPQuad}{\partial R}
++\frac{\partial \fQQuad}{\partial R}\\
+&= -2UW^\top SS^\top R \;-2\; SS^\top WU^\top R
+\;+\; 2\,SS^\top SS^\top RR^\top R
+\;+\; 2\,RR^\top SS^\top SS^\top R \\
+&\quad+ 2\rho_P\Big(
+A^{\top}AR R^{\top}R + RR^{\top}A^{\top}AR
++ A^{\top}RR^{\top}A^{\top}R + ARR^{\top}AR
++ BB^{\top}AR + A^{\top}BB^{\top}R
+\Big)\\
+&=
+-2\,UW^\top SS^\top R \;-2\, SS^\top WU^\top R
+\;+\; 2\,SS^\top SS^\top RR^\top R
+\;+\; 2\,RR^\top SS^\top SS^\top R \\
+&\quad+ 2\rho_P\Big(A^\top \mathcal{R}_P(R) + \mathcal{R}_P(R)A\Big)R.
+\end{aligned}
+\]
+
+\subsection{Total derivative with respect to $S$}
+\[
+\begin{aligned}
+\frac{\partial \mathcal{J}_{\rho_P,\rho_Q}}{\partial S}
+&=
+\frac{\partial \fFit}{\partial S}
++\frac{\partial \fPQuad}{\partial S}
++\frac{\partial \fQQuad}{\partial S} \\
+&= -2 R R^\top U W^\top S \;-2\; WU^\top R R^\top S 
+\;+\; 2\,R R^\top R R^\top SS^\top S
+\;+\; 2\,SS^\top R R^\top R R^\top S \\
+&\quad+ 2\rho_Q\Big(
+AA^{\top}SS^{\top}S + SS^{\top}AA^{\top}S
++ASS^{\top}AS + A^{\top}SS^{\top}A^{\top}S
++AC^{\top}CS + C^{\top}CA^{\top}S
+\Big) \\
+&=
+-2\,RR^\top U W^\top S \;-2\, WU^\top RR^\top S
+\;+\; 2\,RR^\top RR^\top SS^\top S
+\;+\; 2\,SS^\top RR^\top RR^\top S \\
+&\quad+ 2\rho_Q\Big(A \mathcal{R}_Q(S) + \mathcal{R}_Q(S)A^\top\Big)S.
+\end{aligned}
+\]
+
+
+\begin{algorithm}[t]
+\caption{Quadratic penalty method for low-rank Gramian factors with a low-rank fit term}
+\label{alg:penalty_lowrank_fit_gd_singleloop}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} $A\in\R^{n\times n}$ (Hurwitz), $B\in\R^{n\times m}$, $C\in\R^{p\times n}$.
+Choose ranks $r,k_c,k_o\ll n$.
+Choose initial penalties $\rho_P,\rho_Q>0$.
+Choose total iterations $K$.
+Choose step sizes $\alpha_U,\alpha_W,\alpha_R,\alpha_S>0$.
+Choose penalty update interval $M\in\mathbb{N}$ and growth factor $\gamma>1$.
+Tolerances $\varepsilon_P,\varepsilon_Q>0$.
+
+\STATE \textbf{Initialize:}
+$R\in\R^{n\times k_c}$, $S\in\R^{n\times k_o}$, $U,W\in\R^{n\times r}$.
+
+\STATE \textbf{Define residuals:}
+$\mathcal{R}_P(R)=A(RR^\top)+(RR^\top)A^\top+BB^\top$,
+$\mathcal{R}_Q(S)=A^\top(SS^\top)+(SS^\top)A+C^\top C$.
+
+\FOR{$k=0,1,\dots,K-1$}
+
+  \STATE \textbf{Compute residuals:}
+  \[
+  \mathcal{R}_P \leftarrow A(RR^\top)+(RR^\top)A^\top+BB^\top,\qquad
+  \mathcal{R}_Q \leftarrow A^\top(SS^\top)+(SS^\top)A+C^\top C.
+  \]
+
+  \STATE \textbf{Compute the total derivatives:}
+  \[
+  \nabla_U \mathcal{J}_{\rho_P,\rho_Q}
+  = 2\,U(W^\top W)\;-\;2\,R(R^\top S)(S^\top W),
+  \]
+  \[
+  \nabla_W \mathcal{J}_{\rho_P,\rho_Q}
+  = 2\,W(U^\top U)\;-\;2\,S(S^\top R)(R^\top U),
+  \]
+  \[
+  \begin{aligned}
+  \nabla_R \mathcal{J}_{\rho_P,\rho_Q}
+  &=
+  -2\,UW^\top SS^\top R \;-2\, SS^\top WU^\top R
+  \;+\; 2\,SS^\top SS^\top RR^\top R
+  \;+\; 2\,RR^\top SS^\top SS^\top R \\
+  &\quad+ 2\rho_P\Big(A^\top \mathcal{R}_P + \mathcal{R}_P A\Big)R,
+  \end{aligned}
+  \]
+  \[
+  \begin{aligned}
+  \nabla_S \mathcal{J}_{\rho_P,\rho_Q}
+  &=
+  -2\,RR^\top U W^\top S \;-2\, WU^\top RR^\top S
+  \;+\; 2\,RR^\top RR^\top SS^\top S
+  \;+\; 2\,SS^\top RR^\top RR^\top S \\
+  &\quad+ 2\rho_Q\Big(A \mathcal{R}_Q + \mathcal{R}_Q A^\top\Big)S.
+  \end{aligned}
+  \]
+
+  \STATE \textbf{Gradient updates of variables:}
+  \[
+    U \leftarrow U - \alpha_U\,\nabla_U \mathcal{J}_{\rho_P,\rho_Q},\qquad
+    W \leftarrow W - \alpha_W\,\nabla_W \mathcal{J}_{\rho_P,\rho_Q},
+  \]
+  \[
+    R \leftarrow R - \alpha_R\,\nabla_R \mathcal{J}_{\rho_P,\rho_Q},\qquad
+    S \leftarrow S - \alpha_S\,\nabla_S \mathcal{J}_{\rho_P,\rho_Q}.
+  \]
+
+  \STATE \textbf{Penalty update (every $M$ iterations):}
+  \IF{$(k+1) \% M = 0$}
+    \STATE $\rho_P \leftarrow \gamma\rho_P,\qquad \rho_Q \leftarrow \gamma\rho_Q.$
+  \ENDIF
+
+  \STATE \textbf{Stopping check:} stop if
+  $\normF{\mathcal{R}_P}\le\varepsilon_P$ and
+  $\normF{\mathcal{R}_Q}\le\varepsilon_Q$.
+
+\ENDFOR
+
+\STATE \textbf{Output:} low-rank factors $R\in\R^{n\times k_c}$ and $S\in\R^{n\times k_o}$ and $U,W$.
+\end{algorithmic}
+\end{algorithm}
+
+\clearpage
+
+\begin{algorithm}[thb!]
+\caption{Computationally efficient quadratic penalty method for low-rank Gramian factors with a low-rank fit term (Lyapunov formulation)}
+\label{alg:ct_penalty_lowrank_fit_gd_singleloop}
+\begin{algorithmic}[1]
+\STATE \textbf{Input:} $A\in\R^{n\times n}$ (Hurwitz), $B\in\R^{n\times m}$, $C\in\R^{p\times n}$.
+Choose ranks $r,k_c,k_o\ll n$.
+Choose initial penalties $\rho_P,\rho_Q>0$.
+Choose total iterations $K$.
+Choose step sizes $\alpha_U,\alpha_W,\alpha_R,\alpha_S>0$.
+Choose penalty update interval $M\in\mathbb{N}$ and growth factor $\gamma>1$.
+Tolerances $\varepsilon_P,\varepsilon_Q>0$.
+
+\STATE \textbf{Initialize:}
+$R\in\R^{n\times k_c}$, $S\in\R^{n\times k_o}$, $U,W\in\R^{n\times r}$.
+
+\STATE \textbf{Precompute constant matrices:}
+\[
+G_{BB}\leftarrow B^\top B,\qquad
+G_{CC}\leftarrow CC^\top.
+\]
+
+\FOR{$k=0,1,\dots,K-1$}
+
+  \STATE \textbf{Compute reusable tall/skinny operator products:}
+  \[
+  Y_R \leftarrow AR,\qquad
+  Y_S \leftarrow A^\top S.
+  \]
+
+  \STATE \textbf{Compute small Gram / coupling matrices:}
+  \[
+  G_{UU}\leftarrow U^\top U,\qquad
+  G_{WW}\leftarrow W^\top W,\qquad
+  G_{RR}\leftarrow R^\top R,\qquad
+  G_{SS}\leftarrow S^\top S,
+  \]
+  \[
+  G_{RS}\leftarrow R^\top S,\qquad
+  G_{UR}\leftarrow U^\top R,\qquad
+  G_{SW}\leftarrow S^\top W.
+  \]
+
+  \STATE \textbf{Compute exact residual norms (Lyapunov) from reusable matrices:}
+  \[
+  \begin{aligned}
+  \eta_P^2
+  &\leftarrow
+  2\,\mathrm{Tr}\!\big((Y_R^\top Y_R)G_{RR}\big)
+  +2\,\mathrm{Tr}\!\big((R^\top Y_R)(R^\top Y_R)\big)
+  +4\,\mathrm{Tr}\!\big((B^\top Y_R)(B^\top R)^\top\big)
+  +\|G_{BB}\|_F^2,
+  \end{aligned}
+  \]
+  \[
+  \begin{aligned}
+  \eta_Q^2
+  &\leftarrow
+  2\,\mathrm{Tr}\!\big((Y_S^\top Y_S)G_{SS}\big)
+  +2\,\mathrm{Tr}\!\big((S^\top Y_S)(S^\top Y_S)\big)
+  +4\,\mathrm{Tr}\!\big((CY_S)(CS)^\top\big)
+  +\|G_{CC}\|_F^2.
+  \end{aligned}
+  \]
+
+  \STATE \textbf{Stopping check (current iterate):} stop if
+  \[
+  \eta_P^2 \le \varepsilon_P^2
+  \qquad\text{and}\qquad
+  \eta_Q^2 \le \varepsilon_Q^2.
+  \]
+
+  \STATE \textbf{Compute the total derivatives:}
+  \[
+  \nabla_U \mathcal{J}_{\rho_P,\rho_Q}
+  = 2\,U G_{WW}\;-\;2\,R\big(G_{RS}G_{SW}\big),
+  \]
+  \[
+  \nabla_W \mathcal{J}_{\rho_P,\rho_Q}
+  = 2\,W G_{UU}\;-\;2\,S\big(G_{RS}^\top G_{UR}^\top\big),
+  \]
+  \[
+  \begin{aligned}
+  \nabla_R \mathcal{J}_{\rho_P,\rho_Q}
+  &=
+  -2\,U\big(G_{SW}^\top G_{RS}^\top\big)
+  \;-\;2\,S\big(G_{SW}G_{UR}\big)
+  +\;2\,S\big((G_{SS}G_{RS}^\top)G_{RR}\big)
+  \;+\;2\,R\big((G_{RS}G_{SS})G_{RS}^\top\big) \\
+  &\quad
+  +\,2\rho_P\Big(
+  A^\top\!\big( Y_R G_{RR} + R(Y_R^\top R) + B(B^\top R)\big)
+  \;+\; Y_R(R^\top Y_R) + R(Y_R^\top Y_R) + B(B^\top Y_R)
+  \Big),
+  \end{aligned}
+  \]
+  \[
+  \begin{aligned}
+  \nabla_S \mathcal{J}_{\rho_P,\rho_Q}
+  &=
+  -2\,R\big(G_{UR}^\top G_{SW}^\top\big)
+  \;-\;2\,W\big(G_{UR}G_{RS}\big)
+  +\;2\,R\big((G_{RR}G_{RS})G_{SS}\big)
+  \;+\;2\,S\big((G_{RS}^\top G_{RR})G_{RS}\big) \\
+  &\quad
+  +\,2\rho_Q\Big(
+  A\!\big( Y_S G_{SS} + S(Y_S^\top S) + C^\top(CS)\big)
+  \;+\; Y_S(S^\top Y_S) + S(Y_S^\top Y_S) + C^\top(CY_S)
+  \Big).
+  \end{aligned}
+  \]
+
+  \STATE \textbf{Gradient updates of variables:}
+  \[
+    U \leftarrow U - \alpha_U\,\nabla_U \mathcal{J}_{\rho_P,\rho_Q},\qquad
+    W \leftarrow W - \alpha_W\,\nabla_W \mathcal{J}_{\rho_P,\rho_Q},
+  \]
+  \[
+    R \leftarrow R - \alpha_R\,\nabla_R \mathcal{J}_{\rho_P,\rho_Q},\qquad
+    S \leftarrow S - \alpha_S\,\nabla_S \mathcal{J}_{\rho_P,\rho_Q}.
+  \]
+
+  \STATE \textbf{Penalty update (every $M$ iterations):}
+  \IF{$(k+1)\bmod M = 0$}
+    \STATE $\rho_P \leftarrow \gamma\rho_P,\qquad \rho_Q \leftarrow \gamma\rho_Q.$
+  \ENDIF
+
+\ENDFOR
+
+\STATE \textbf{Output:} low-rank factors $R\in\R^{n\times k_c}$ and $S\in\R^{n\times k_o}$, and $U,W$.
+\end{algorithmic}
+\end{algorithm}
+
+\end{document}

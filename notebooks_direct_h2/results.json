@@ -1,0 +1,90 @@
+[
+  {
+    "label": "2D conv-diff, eps=0.005, c=(2,1), k=10, r=5",
+    "regime_id": "R1_2d_main",
+    "BT": {
+      "margin": 1.2324854669377863,
+      "peak_tf": 0.9945449851045316,
+      "h2_rel": 0.3018752569519661,
+      "stable": true
+    },
+    "proxy": {
+      "margin": 4.998156191078755,
+      "peak_tf": 0.5820428535036588,
+      "h2_rel": 0.28868248836469923,
+      "stable": true
+    },
+    "direct": {
+      "margin": 6.91103441520872,
+      "peak_tf": 0.5201474575805317,
+      "h2_rel": 0.08673905111292901,
+      "stable": true
+    }
+  },
+  {
+    "label": "1D conv-diff saturated, eps=0.005, c=2, k=10, r=5",
+    "regime_id": "R2_1d_saturated",
+    "BT": {
+      "margin": 6.091105557442632,
+      "peak_tf": 0.025895222318620285,
+      "h2_rel": 0.0036295934626610583,
+      "stable": true
+    },
+    "proxy": {
+      "margin": 8.18709703302595,
+      "peak_tf": 0.5936843547481275,
+      "h2_rel": 0.3386036399851388,
+      "stable": true
+    },
+    "direct": {
+      "margin": 7.275883618054043,
+      "peak_tf": 0.027717248094387453,
+      "h2_rel": 0.00291250817209036,
+      "stable": true
+    }
+  },
+  {
+    "label": "1D conv-diff small-r, eps=0.005, c=2, k=3, r=2",
+    "regime_id": "R3_1d_small_r",
+    "BT": {
+      "margin": 1.5476413110001652,
+      "peak_tf": 0.5136744331359698,
+      "h2_rel": 0.4551234329676991,
+      "stable": true
+    },
+    "proxy": {
+      "margin": 3.040784097944237,
+      "peak_tf": 0.4766739215795861,
+      "h2_rel": 0.451182479725651,
+      "stable": true
+    },
+    "direct": {
+      "margin": 3.332484714337837,
+      "peak_tf": 0.4233322013637698,
+      "h2_rel": 0.32571770507375053,
+      "stable": true
+    }
+  },
+  {
+    "label": "FDM1 symmetric diffusion, k=20, r=5 (no-op)",
+    "regime_id": "R4_fdm1_symmetric",
+    "BT": {
+      "margin": 17.932517256357624,
+      "peak_tf": 0.013234352100878501,
+      "h2_rel": 0.013732406100050828,
+      "stable": true
+    },
+    "proxy": {
+      "margin": 17.9325172563583,
+      "peak_tf": 0.013234352100878383,
+      "h2_rel": 0.013732406100050798,
+      "stable": true
+    },
+    "direct": {
+      "margin": 18.601265110680398,
+      "peak_tf": 0.013169078281377625,
+      "h2_rel": 0.00959580372281726,
+      "stable": true
+    }
+  }
+]
